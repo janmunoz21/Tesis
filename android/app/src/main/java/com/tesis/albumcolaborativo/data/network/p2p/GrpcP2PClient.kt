@@ -299,13 +299,19 @@ class GrpcP2PClient {
                     } else null
                 } catch (_: Exception) { null }
 
+                val originalFileName = try {
+                    val f = File(res.imagePath)
+                    f.name.takeIf { it.isNotBlank() }
+                } catch (_: Exception) { null }
+
                 com.tesis.albumcolaborativo.data.distribution.grpc.RemoteTaskResultDto(
                     taskId = res.taskId,
                     topPredictionsJson = res.topPredictionsJson,
                     predictedClassIndex = res.predictedClassIndex,
                     predictedScore = res.predictedScore,
                     inferenceTimeMs = res.inferenceTimeMs,
-                    imageBytesBase64 = imgBytesBase64
+                    imageBytesBase64 = imgBytesBase64,
+                    fileName = originalFileName
                 )
             }
             val payload = mapOf(

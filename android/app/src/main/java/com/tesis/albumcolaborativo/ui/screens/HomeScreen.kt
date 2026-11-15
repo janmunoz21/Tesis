@@ -15,10 +15,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.tesis.albumcolaborativo.data.local.TokenManager
 import com.tesis.albumcolaborativo.data.model.Album
 import com.tesis.albumcolaborativo.ui.components.BottomNavigationBar
 import com.tesis.albumcolaborativo.ui.viewmodel.AlbumUiState
@@ -32,7 +34,12 @@ fun HomeScreen(
     onNavigateToAlbumDetail: (String) -> Unit = {},
     onNavigateToProfile: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val tokenManager = remember { TokenManager(context) }
+    var userName by remember { mutableStateOf(tokenManager.obtenerNombreUsuario()) }
+
     LaunchedEffect(Unit) {
+        userName = tokenManager.obtenerNombreUsuario()
         viewModel.cargarMisAlbumes()
         viewModel.cargarInvitacionesPendientes() // Carga las invitaciones desde PostgreSQL
     }
@@ -120,6 +127,7 @@ fun HomeScreen(
                 is AlbumUiState.Success -> {
                     Column(modifier = Modifier.fillMaxSize()) {
                         HeaderSection(
+                            userName = userName,
                             onProfileClick = onNavigateToProfile,
                             albumCount = state.albumes.size,
                             onNotificationClick = {
@@ -179,24 +187,24 @@ fun HomeScreen(
 
 @Composable
 fun JoinAlbumDialog(onDismiss: () -> Unit, onJoin: (String) -> Unit) {
-    var codigoSufijo by remember { mutableStateOf("") }
+    var codigoInvitacion by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Unirse a un álbum") },
         text = {
             Column {
-                Text("Ingresa los últimos 5 caracteres del código o ID del álbum:")
+                Text("Ingresa el código de invitación del álbum:")
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = codigoSufijo,
+                    value = codigoInvitacion,
                     onValueChange = { input ->
-                        if (input.length <= 5) {
-                            codigoSufijo = input
+                        if (input.length <= 64) {
+                            codigoInvitacion = input.uppercase()
                         }
                     },
-                    label = { Text("Código (5 caracteres)") },
-                    placeholder = { Text("ej. 1a699") },
+                    label = { Text("Código de invitación") },
+                    placeholder = { Text("ej. K8M3P9WZ") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -204,8 +212,8 @@ fun JoinAlbumDialog(onDismiss: () -> Unit, onJoin: (String) -> Unit) {
         },
         confirmButton = {
             Button(
-                onClick = { onJoin(codigoSufijo.trim()) },
-                enabled = codigoSufijo.trim().length == 5
+                onClick = { onJoin(codigoInvitacion.trim()) },
+                enabled = codigoInvitacion.trim().length >= 5
             ) {
                 Text("Unirse")
             }
@@ -220,9 +228,10 @@ fun JoinAlbumDialog(onDismiss: () -> Unit, onJoin: (String) -> Unit) {
 
 @Composable
 fun HeaderSection(
+    userName: String,
     onProfileClick: () -> Unit,
     albumCount: Int,
-    onNotificationClick: () -> Unit // 👈 Nuevo parámetro
+    onNotificationClick: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.primary,
@@ -254,7 +263,7 @@ fun HeaderSection(
                     .clickable(onClick = onProfileClick)
             ) {
                 Text(
-                    text = "Usuario",
+                    text = userName,
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                     fontWeight = FontWeight.Bold
@@ -266,8 +275,19 @@ fun HeaderSection(
                 )
             }
 
-            IconButton(onClick = onNotificationClick) { // 👈 Acción al tocar la campana
-                Icon(Icons.Filled.Notifications, contentDescription = "Invitaciones", tint = Color.Yellow)
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 2.dp,
+                modifier = Modifier.size(42.dp)
+            ) {
+                IconButton(onClick = onNotificationClick) {
+                    Icon(
+                        Icons.Filled.Notifications,
+                        contentDescription = "Invitaciones",
+                        tint = Color(0xFFFFB300)
+                    )
+                }
             }
         }
     }

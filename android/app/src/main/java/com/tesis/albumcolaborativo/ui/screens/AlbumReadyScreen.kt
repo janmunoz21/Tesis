@@ -83,7 +83,7 @@ fun AlbumReadyScreen(
             shape = RoundedCornerShape(28.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2196F3))
         ) {
-            Text("Ver álbum →", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+            Text("Ver álbum", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
         }
 
         Spacer(modifier = Modifier.height(16.dp))

@@ -18,7 +18,8 @@ data class RemoteTaskResultDto(
     val predictedClassIndex: Int,
     val predictedScore: Float,
     val inferenceTimeMs: Long,
-    val imageBytesBase64: String? = null
+    val imageBytesBase64: String? = null,
+    val fileName: String? = null
 )
 
 data class TaskBlockResponse(

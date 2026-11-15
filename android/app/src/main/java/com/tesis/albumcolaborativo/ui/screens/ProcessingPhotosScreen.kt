@@ -1,5 +1,7 @@
 package com.tesis.albumcolaborativo.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -139,8 +141,14 @@ fun ProcessingPhotosScreen(
 
             Spacer(Modifier.height(8.dp))
 
+            val animatedProgress by animateFloatAsState(
+                targetValue = uiState.progress,
+                animationSpec = tween(durationMillis = 300),
+                label = "albumProgress"
+            )
+
             LinearProgressIndicator(
-                progress = { uiState.progress },
+                progress = { animatedProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(12.dp)
@@ -226,7 +234,7 @@ fun ProcessingPhotosScreen(
                     MetricDetailRow(
                         icon = "📊",
                         label = "Recursos de Hardware Usados",
-                        value = "RAM: ${uiState.ramUsedMb} MB · CPU: ${uiState.cpuCores} núcleos"
+                        value = "RAM: ${uiState.ramUsedMb} MB · CPU: ~${uiState.cpuLoadPercent}% (${uiState.cpuCores} núcleos)"
                     )
 
                     MetricDetailRow(

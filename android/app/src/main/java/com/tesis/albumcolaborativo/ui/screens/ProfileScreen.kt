@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tesis.albumcolaborativo.data.local.TokenManager
+import com.tesis.albumcolaborativo.data.network.p2p.P2PManager
 import com.tesis.albumcolaborativo.data.repository.AuthRepository
 import com.tesis.albumcolaborativo.ui.components.BottomNavigationBar
 import com.tesis.albumcolaborativo.ui.viewmodel.AlbumUiState
@@ -33,7 +34,7 @@ fun ProfileScreen(
     albumViewModel: AlbumViewModel = viewModel(),
     onNavigateToHome: () -> Unit = {},
     onNavigateToP2P: () -> Unit = {},
-    onNavigateToEditProfile: () -> Unit = {}, // 👈 Lambda hacia la nueva pantalla
+    onNavigateToEditProfile: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -56,16 +57,41 @@ fun ProfileScreen(
     val userEmail = tokenManager.obtenerEmailUsuario()
     var userName by remember { mutableStateOf(tokenManager.obtenerNombreUsuario()) }
 
-    var autoNodeEnabled by remember { mutableStateOf(true) }
+    val invitaciones by albumViewModel.invitaciones.collectAsState()
+    var showNotificationsDialog by remember { mutableStateOf(false) }
+
+    val autoNodeEnabled by P2PManager.isNodeActive.collectAsState()
 
     LaunchedEffect(Unit) {
         userName = tokenManager.obtenerNombreUsuario()
+        P2PManager.init(context)
+        albumViewModel.cargarInvitacionesPendientes()
+    }
+
+    if (showNotificationsDialog) {
+        PendingInvitationsDialog(
+            invitaciones = invitaciones,
+            onDismiss = { showNotificationsDialog = false },
+            onAccept = { albumId ->
+                albumViewModel.aceptarInvitacion(albumId) {
+                    showNotificationsDialog = false
+                    albumViewModel.cargarMisAlbumes()
+                }
+            },
+            onReject = { albumId ->
+                albumViewModel.rechazarInvitacion(albumId) {
+                    showNotificationsDialog = false
+                    albumViewModel.cargarInvitacionesPendientes()
+                }
+            }
+        )
     }
 
     Scaffold(
         bottomBar = {
             BottomNavigationBar(
                 currentScreen = "profile",
+                onNavigateToHome = onNavigateToHome,
                 onNavigateToP2P = onNavigateToP2P,
                 onNavigateToProfile = {}
             )
@@ -172,7 +198,10 @@ fun ProfileScreen(
                             icon = Icons.Default.Notifications,
                             iconTint = Color(0xFFFFB300),
                             title = "Notificaciones",
-                            onClick = {}
+                            onClick = {
+                                albumViewModel.cargarInvitacionesPendientes()
+                                showNotificationsDialog = true
+                            }
                         )
 
                         HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = Color.LightGray.copy(alpha = 0.3f))
@@ -195,7 +224,10 @@ fun ProfileScreen(
                             }
                             Switch(
                                 checked = autoNodeEnabled,
-                                onCheckedChange = { autoNodeEnabled = it }
+                                onCheckedChange = { active ->
+                                    P2PManager.init(context)
+                                    P2PManager.toggleAvailability(active)
+                                }
                             )
                         }
 
@@ -286,7 +318,7 @@ fun SettingItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() } // 👈 Asegúrate de que el Modifier tenga .clickable { onClick() }
+            .clickable { onClick() }
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween

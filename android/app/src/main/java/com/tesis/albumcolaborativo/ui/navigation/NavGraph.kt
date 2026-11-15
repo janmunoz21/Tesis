@@ -41,10 +41,20 @@ sealed class Screen(val route: String) {
             return "album_detail/$cleanId"
         }
     }
-    object PhotoDetail : Screen("photo_detail")
+    object PhotoDetail : Screen("photo_detail/{albumId}/{taskId}") {
+        fun createRoute(albumId: String, taskId: String): String {
+            val cleanAlbumId = albumId.replace("\"", "").trim()
+            return "photo_detail/$cleanAlbumId/${Uri.encode(taskId)}"
+        }
+    }
     object Profile : Screen("profile")
     object EditProfile : Screen("edit_profile")
-    object DownloadAlbum : Screen("download_album")
+    object DownloadAlbum : Screen("download_album/{albumId}") {
+        fun createRoute(albumId: String): String {
+            val cleanId = albumId.replace("\"", "").trim()
+            return "download_album/$cleanId"
+        }
+    }
     object ResetPassword : Screen("reset_password?token={token}")
 }
 
@@ -295,8 +305,12 @@ fun AppNavGraph(
             AlbumCategoriesScreen(
                 albumId = cleanAlbumId,
                 onNavigateBack = { navController.popBackStack() },
-                onNavigateToPhotoDetail = { navController.navigate(Screen.PhotoDetail.route) },
-                onNavigateToDownload = { navController.navigate(Screen.DownloadAlbum.route) },
+                onNavigateToPhotoDetail = { taskId ->
+                    navController.navigate(Screen.PhotoDetail.createRoute(cleanAlbumId, taskId))
+                },
+                onNavigateToDownload = {
+                    navController.navigate(Screen.DownloadAlbum.createRoute(cleanAlbumId))
+                },
                 onNavigateHome = {
                     navController.navigate(Screen.Home.route) {
                         popUpTo(Screen.Home.route) { inclusive = true }
@@ -307,21 +321,41 @@ fun AppNavGraph(
             )
         }
 
-        composable(Screen.DownloadAlbum.route) {
+        composable(
+            route = Screen.DownloadAlbum.route,
+            arguments = listOf(navArgument("albumId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val rawAlbumId = backStackEntry.arguments?.getString("albumId").orEmpty()
+            val cleanAlbumId = rawAlbumId.replace("\"", "").trim()
             DownloadAlbumScreen(
+                albumId = cleanAlbumId,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
 
-        composable(Screen.PhotoDetail.route) {
+        composable(
+            route = Screen.PhotoDetail.route,
+            arguments = listOf(
+                navArgument("albumId") { type = NavType.StringType },
+                navArgument("taskId") { type = NavType.StringType }
+            )
+        ) { backStackEntry ->
+            val albumId = backStackEntry.arguments?.getString("albumId").orEmpty().replace("\"", "").trim()
+            val taskId = Uri.decode(backStackEntry.arguments?.getString("taskId").orEmpty())
             PhotoDetailScreen(
+                albumId = albumId,
+                taskId = taskId,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
 
         composable(Screen.Profile.route) {
             ProfileScreen(
-                onNavigateToHome = { navController.navigate(Screen.Home.route) },
+                onNavigateToHome = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(Screen.Home.route) { inclusive = true }
+                    }
+                },
                 onNavigateToP2P = { navController.navigate(Screen.GroupP2P.route) },
                 onNavigateToEditProfile = { navController.navigate(Screen.EditProfile.route) },
                 onLogout = {

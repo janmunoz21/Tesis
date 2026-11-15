@@ -2,6 +2,7 @@ package com.tesis.albumcolaborativo.ui.viewmodels
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,7 +20,12 @@ import com.tesis.albumcolaborativo.data.network.p2p.P2PManager
 import com.tesis.albumcolaborativo.data.repository.AlbumRepository
 import com.tesis.albumcolaborativo.data.repository.TaskQueueRepository
 import com.tesis.albumcolaborativo.data.utils.ImagePreprocessor
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +47,10 @@ data class UploadPhotosUiState(
 
 class UploadPhotosViewModel(application: Application) : AndroidViewModel(application) {
 
+    companion object {
+        private val processingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+
     private val _uiState = MutableStateFlow(UploadPhotosUiState())
 
     private val taskDistributor = TaskDistributor()
@@ -60,11 +70,13 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                     if (uri.scheme == "file") {
                         uri
                     } else {
+                        val originalName = resolveGalleryFileName(app, uri)
                         val inputStream = app.contentResolver.openInputStream(uri)
                         if (inputStream != null) {
-                            val cacheFile = File(app.cacheDir, "picked_${UUID.randomUUID()}.jpg")
+                            val subDir = File(app.cacheDir, "picked_${UUID.randomUUID()}").apply { mkdirs() }
+                            val cacheFile = File(subDir, originalName)
                             cacheFile.outputStream().use { output ->
-                                inputStream.copyTo(output)
+                                inputStream.use { it.copyTo(output) }
                             }
                             Uri.fromFile(cacheFile)
                         } else null
@@ -124,6 +136,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                 payloadJson = org.json.JSONObject().apply {
                                     put("localPath", preparedFile.absolutePath)
                                     put("imagePath", preparedFile.absolutePath)
+                                    put("fileName", preparedFile.name)
                                     put("albumId", cleanAlbumId)
                                     put("PENDIENTE", true)
                                 }.toString(),
@@ -258,6 +271,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                         payloadJson = org.json.JSONObject().apply {
                                             put("localPath", preparedFile.absolutePath)
                                             put("imagePath", preparedFile.absolutePath)
+                                            put("fileName", preparedFile.name)
                                             put("albumId", cleanAlbumId)
                                             put("PENDIENTE", true)
                                         }.toString(),
@@ -329,180 +343,11 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
 
                     // Fraccionar las tareas entre todos los nodos Wi-Fi activos
                     val blocks = taskDistributor.distribute(allPendingTasks, activeP2PNodes + localNode)
-
-                    var localAssignedCount = allPendingTasks.size
-
-                    blocks.forEach { block ->
-                        if (block.node.nodeId == "LOCAL") {
-                            localAssignedCount = block.tasks.size
-                            P2PManager.setAssignedBlockCount(cleanAlbumId, localAssignedCount)
-                            // Procesar bloque local
-                            MobileNetClassifier(getApplication()).use { classifier ->
-                                block.tasks.forEachIndexed { index, task ->
-                                    try {
-                                        val payload = org.json.JSONObject(task.payloadJson)
-                                        val filePath = payload.getString("imagePath")
-                                        val file = File(filePath)
-
-                                        if (file.exists()) {
-                                            val metrics = classifier.classifyWithMetrics(file)
-                                            val predictionsJson = JSONArray().apply {
-                                                metrics.topPredictions.forEach { (classIdx, score) ->
-                                                    put(org.json.JSONObject().apply {
-                                                        put("classIndex", classIdx)
-                                                        put("label", classifier.getLabel(classIdx))
-                                                        put("score", score.toDouble())
-                                                    })
-                                                }
-                                            }.toString()
-
-                                            resultDao.insert(
-                                                ClassificationResultEntity(
-                                                    taskId = task.taskId,
-                                                    experimentId = experimentId,
-                                                    albumId = cleanAlbumId,
-                                                    imagePath = file.absolutePath,
-                                                    predictedClassIndex = metrics.topPredictions.first().first,
-                                                    predictedScore = metrics.topPredictions.first().second,
-                                                    topPredictionsJson = predictionsJson,
-                                                    preprocessingTimeMs = 0L,
-                                                    tensorPreparationTimeMs = metrics.tensorPreparationTimeMs,
-                                                    inferenceTimeMs = metrics.inferenceTimeMs,
-                                                    totalProcessingTimeMs = metrics.totalClassificationTimeMs,
-                                                    deviceId = "LOCAL"
-                                                )
-                                            )
-                                        }
-                                        taskQueueRepository.updateTaskStatus(task.taskId, "PROCESADA")
-                                    } catch (e: Exception) {
-                                        Log.e("CLASSIFICATION", "Error en clasificacion local: ${e.message}")
-                                    }
-                                    _uiState.update { it.copy(processedCount = index + 1) }
-                                }
-                            }
-                        } else {
-                            // Enviar bloque remoto a nodo P2P
-                            Log.i("P2P_DISTRIBUTION", "Enviando bloque de ${block.tasks.size} fotos a ${block.node.address}:${block.node.port}")
-                            val p2pRes = p2pClient.sendTaskBlockWithResults(
-                                targetAddress = block.node.address,
-                                targetPort = block.node.port,
-                                albumId = cleanAlbumId,
-                                tasks = block.tasks
-                            )
-                            if (p2pRes != null && p2pRes.accepted) {
-                                p2pRes.results.forEach { remoteRes ->
-                                    val matchingTask = block.tasks.find { it.taskId == remoteRes.taskId }
-                                    var realPath = if (matchingTask != null) {
-                                        val payloadObj = org.json.JSONObject(matchingTask.payloadJson)
-                                        payloadObj.optString("imagePath", payloadObj.optString("localPath", ""))
-                                    } else ""
-
-                                    if (realPath.isBlank() || !File(realPath).exists()) {
-                                        val cacheFile = File(getApplication<Application>().cacheDir, "p2p_res_${remoteRes.taskId}.jpg")
-                                        if (!remoteRes.imageBytesBase64.isNullOrEmpty()) {
-                                            try {
-                                                val b = android.util.Base64.decode(remoteRes.imageBytesBase64, android.util.Base64.DEFAULT)
-                                                cacheFile.writeBytes(b)
-                                                realPath = cacheFile.absolutePath
-                                            } catch (_: Exception) {}
-                                        }
-                                        if (realPath.isBlank()) realPath = cacheFile.absolutePath
-                                    }
-
-                                    resultDao.insert(
-                                        ClassificationResultEntity(
-                                            taskId = remoteRes.taskId,
-                                            experimentId = cleanAlbumId,
-                                            albumId = cleanAlbumId,
-                                            imagePath = realPath,
-                                            predictedClassIndex = remoteRes.predictedClassIndex,
-                                            predictedScore = remoteRes.predictedScore,
-                                            topPredictionsJson = remoteRes.topPredictionsJson,
-                                            preprocessingTimeMs = 0L,
-                                            tensorPreparationTimeMs = 0L,
-                                            inferenceTimeMs = remoteRes.inferenceTimeMs,
-                                            totalProcessingTimeMs = remoteRes.inferenceTimeMs,
-                                            deviceId = block.node.deviceName
-                                        )
-                                    )
-                                }
-                                block.tasks.forEach { taskQueueRepository.updateTaskStatus(it.taskId, "PROCESADA") }
-                            } else {
-                                // FALLBACK: El nodo remoto no respondió. Procesar estas tareas en LOCAL para no perderlas
-                                Log.w("P2P_DISTRIBUTION", "Nodo remoto ${block.node.address} no respondió. Ejecutando ${block.tasks.size} tareas en LOCAL como respaldo.")
-                                MobileNetClassifier(getApplication()).use { classifier ->
-                                    block.tasks.forEachIndexed { _, task ->
-                                        try {
-                                            val payload = org.json.JSONObject(task.payloadJson)
-                                            val filePath = payload.getString("imagePath")
-                                            val file = File(filePath)
-
-                                            if (file.exists()) {
-                                                val metrics = classifier.classifyWithMetrics(file)
-                                                val predictionsJson = JSONArray().apply {
-                                                    metrics.topPredictions.forEach { (classIdx, score) ->
-                                                        put(org.json.JSONObject().apply {
-                                                            put("classIndex", classIdx)
-                                                            put("label", classifier.getLabel(classIdx))
-                                                            put("score", score.toDouble())
-                                                        })
-                                                    }
-                                                }.toString()
-
-                                                resultDao.insert(
-                                                    ClassificationResultEntity(
-                                                        taskId = task.taskId,
-                                                        experimentId = cleanAlbumId,
-                                                        albumId = cleanAlbumId,
-                                                        imagePath = file.absolutePath,
-                                                        predictedClassIndex = metrics.topPredictions.first().first,
-                                                        predictedScore = metrics.topPredictions.first().second,
-                                                        topPredictionsJson = predictionsJson,
-                                                        preprocessingTimeMs = 0L,
-                                                        tensorPreparationTimeMs = metrics.tensorPreparationTimeMs,
-                                                        inferenceTimeMs = metrics.inferenceTimeMs,
-                                                        totalProcessingTimeMs = metrics.totalClassificationTimeMs,
-                                                        deviceId = "LOCAL_RESPALDO"
-                                                    )
-                                                )
-                                            }
-                                            taskQueueRepository.updateTaskStatus(task.taskId, "PROCESADA")
-                                        } catch (e: Exception) {
-                                            Log.e("CLASSIFICATION", "Error en clasificacion local de respaldo: ${e.message}")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Sincronizar resultados consolidados con backend PostgreSQL
-                    sincronizarLoteConBackend(albumId, allPendingTasks)
-
-                    // Transmitir todos los resultados clasificados consolidados a todos los invitados vía P2P
-                    val resultadosConsolidados = resultDao.getResultsForAlbum(cleanAlbumId)
-                    activeP2PNodes.forEach { node ->
-                        try {
-                            p2pClient.broadcastCompletedResults(
-                                targetAddress = node.address,
-                                targetPort = node.port,
-                                albumId = cleanAlbumId,
-                                results = resultadosConsolidados
-                            )
-                        } catch (e: Exception) {
-                            Log.e("P2P_DISTRIBUTION", "Error transmitiendo resultados P2P a ${node.address}: ${e.message}")
-                        }
-                    }
-
-                    metricsDao.finishExperiment(
-                        experimentId = cleanAlbumId,
-                        completedAt = System.currentTimeMillis(),
-                        durationMs = (System.nanoTime() - experimentStartNanos) / 1_000_000L,
-                        successfulTasks = allPendingTasks.size,
-                        failedTasks = 0
-                    )
+                    val localAssignedCount = blocks.find { it.node.nodeId == "LOCAL" }?.tasks?.size ?: allPendingTasks.size
+                    P2PManager.setAssignedBlockCount(cleanAlbumId, localAssignedCount)
 
                     val finalAssignedCount = if (localAssignedCount > 0) localAssignedCount else allPendingTasks.size
+                    val appContext = getApplication<Application>()
 
                     _uiState.update {
                         it.copy(
@@ -512,7 +357,191 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                         )
                     }
 
+                    // Navegar de inmediato a ProcessingPhotosScreen para mostrar el avance en vivo
                     withContext(Dispatchers.Main) { onBlockAssigned(finalAssignedCount) }
+
+                    // Ejecutar la inferencia local y distribución P2P en paralelo en segundo plano
+                    processingScope.launch {
+                        try {
+                            coroutineScope {
+                                blocks.map { block ->
+                                    async {
+                                        if (block.node.nodeId == "LOCAL") {
+                                            MobileNetClassifier(appContext).use { classifier ->
+                                                block.tasks.forEach { task ->
+                                                    try {
+                                                        val payload = org.json.JSONObject(task.payloadJson)
+                                                        val filePath = payload.getString("imagePath")
+                                                        val file = File(filePath)
+
+                                                        if (file.exists()) {
+                                                            val metrics = classifier.classifyWithMetrics(file)
+                                                            val predictionsJson = JSONArray().apply {
+                                                                metrics.topPredictions.forEach { (classIdx, score) ->
+                                                                    put(org.json.JSONObject().apply {
+                                                                        put("classIndex", classIdx)
+                                                                        put("label", classifier.getLabel(classIdx))
+                                                                        put("score", score.toDouble())
+                                                                    })
+                                                                }
+                                                            }.toString()
+
+                                                            resultDao.insert(
+                                                                ClassificationResultEntity(
+                                                                    taskId = task.taskId,
+                                                                    experimentId = experimentId,
+                                                                    albumId = cleanAlbumId,
+                                                                    imagePath = file.absolutePath,
+                                                                    predictedClassIndex = metrics.topPredictions.first().first,
+                                                                    predictedScore = metrics.topPredictions.first().second,
+                                                                    topPredictionsJson = predictionsJson,
+                                                                    preprocessingTimeMs = 0L,
+                                                                    tensorPreparationTimeMs = metrics.tensorPreparationTimeMs,
+                                                                    inferenceTimeMs = metrics.inferenceTimeMs,
+                                                                    totalProcessingTimeMs = metrics.totalClassificationTimeMs,
+                                                                    deviceId = "LOCAL"
+                                                                )
+                                                            )
+                                                        }
+                                                        taskQueueRepository.updateTaskStatus(task.taskId, "PROCESADA")
+                                                    } catch (e: Exception) {
+                                                        Log.e("CLASSIFICATION", "Error en clasificacion local: ${e.message}")
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Log.i("P2P_DISTRIBUTION", "Enviando bloque de ${block.tasks.size} fotos a ${block.node.address}:${block.node.port}")
+                                            val p2pRes = p2pClient.sendTaskBlockWithResults(
+                                                targetAddress = block.node.address,
+                                                targetPort = block.node.port,
+                                                albumId = cleanAlbumId,
+                                                tasks = block.tasks
+                                            )
+                                            if (p2pRes != null && p2pRes.accepted) {
+                                                p2pRes.results.forEach { remoteRes ->
+                                                    val matchingTask = block.tasks.find { it.taskId == remoteRes.taskId }
+                                                    var realPath = if (matchingTask != null) {
+                                                        val payloadObj = org.json.JSONObject(matchingTask.payloadJson)
+                                                        payloadObj.optString("imagePath", payloadObj.optString("localPath", ""))
+                                                    } else ""
+
+                                                    if (realPath.isBlank() || !File(realPath).exists()) {
+                                                        val preferredName = remoteRes.fileName?.takeIf { it.isNotBlank() }
+                                                            ?: matchingTask?.let {
+                                                                val payloadObj = org.json.JSONObject(it.payloadJson)
+                                                                payloadObj.optString("fileName", "")
+                                                            }?.takeIf { it.isNotBlank() }
+                                                            ?: "p2p_res_${remoteRes.taskId}.jpg"
+                                                        val resFolder = File(appContext.cacheDir, "p2p_res_${remoteRes.taskId}").apply { mkdirs() }
+                                                        val cacheFile = File(resFolder, preferredName.substringAfterLast('/').substringAfterLast('\\'))
+                                                        if (!remoteRes.imageBytesBase64.isNullOrEmpty()) {
+                                                            try {
+                                                                val b = android.util.Base64.decode(remoteRes.imageBytesBase64, android.util.Base64.DEFAULT)
+                                                                cacheFile.writeBytes(b)
+                                                                realPath = cacheFile.absolutePath
+                                                            } catch (_: Exception) {}
+                                                        }
+                                                        if (realPath.isBlank()) realPath = cacheFile.absolutePath
+                                                    }
+
+                                                    resultDao.insert(
+                                                        ClassificationResultEntity(
+                                                            taskId = remoteRes.taskId,
+                                                            experimentId = cleanAlbumId,
+                                                            albumId = cleanAlbumId,
+                                                            imagePath = realPath,
+                                                            predictedClassIndex = remoteRes.predictedClassIndex,
+                                                            predictedScore = remoteRes.predictedScore,
+                                                            topPredictionsJson = remoteRes.topPredictionsJson,
+                                                            preprocessingTimeMs = 0L,
+                                                            tensorPreparationTimeMs = 0L,
+                                                            inferenceTimeMs = remoteRes.inferenceTimeMs,
+                                                            totalProcessingTimeMs = remoteRes.inferenceTimeMs,
+                                                            deviceId = block.node.deviceName
+                                                        )
+                                                    )
+                                                    taskQueueRepository.updateTaskStatus(remoteRes.taskId, "PROCESADA")
+                                                }
+                                                block.tasks.forEach { taskQueueRepository.updateTaskStatus(it.taskId, "PROCESADA") }
+                                            } else {
+                                                Log.w("P2P_DISTRIBUTION", "Nodo remoto ${block.node.address} no respondió. Ejecutando ${block.tasks.size} tareas en LOCAL como respaldo.")
+                                                MobileNetClassifier(appContext).use { classifier ->
+                                                    block.tasks.forEach { task ->
+                                                        try {
+                                                            val payload = org.json.JSONObject(task.payloadJson)
+                                                            val filePath = payload.getString("imagePath")
+                                                            val file = File(filePath)
+
+                                                            if (file.exists()) {
+                                                                val metrics = classifier.classifyWithMetrics(file)
+                                                                val predictionsJson = JSONArray().apply {
+                                                                    metrics.topPredictions.forEach { (classIdx, score) ->
+                                                                        put(org.json.JSONObject().apply {
+                                                                            put("classIndex", classIdx)
+                                                                            put("label", classifier.getLabel(classIdx))
+                                                                            put("score", score.toDouble())
+                                                                        })
+                                                                    }
+                                                                }.toString()
+
+                                                                resultDao.insert(
+                                                                    ClassificationResultEntity(
+                                                                        taskId = task.taskId,
+                                                                        experimentId = cleanAlbumId,
+                                                                        albumId = cleanAlbumId,
+                                                                        imagePath = file.absolutePath,
+                                                                        predictedClassIndex = metrics.topPredictions.first().first,
+                                                                        predictedScore = metrics.topPredictions.first().second,
+                                                                        topPredictionsJson = predictionsJson,
+                                                                        preprocessingTimeMs = 0L,
+                                                                        tensorPreparationTimeMs = metrics.tensorPreparationTimeMs,
+                                                                        inferenceTimeMs = metrics.inferenceTimeMs,
+                                                                        totalProcessingTimeMs = metrics.totalClassificationTimeMs,
+                                                                        deviceId = "LOCAL_RESPALDO"
+                                                                    )
+                                                                )
+                                                            }
+                                                            taskQueueRepository.updateTaskStatus(task.taskId, "PROCESADA")
+                                                        } catch (e: Exception) {
+                                                            Log.e("CLASSIFICATION", "Error en clasificacion local de respaldo: ${e.message}")
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }.awaitAll()
+                            }
+
+                            // Sincronizar resultados consolidados con backend PostgreSQL
+                            sincronizarLoteConBackend(albumId, allPendingTasks)
+
+                            // Transmitir todos los resultados clasificados consolidados a todos los invitados vía P2P
+                            val resultadosConsolidados = resultDao.getResultsForAlbum(cleanAlbumId)
+                            activeP2PNodes.forEach { node ->
+                                try {
+                                    p2pClient.broadcastCompletedResults(
+                                        targetAddress = node.address,
+                                        targetPort = node.port,
+                                        albumId = cleanAlbumId,
+                                        results = resultadosConsolidados
+                                    )
+                                } catch (e: Exception) {
+                                    Log.e("P2P_DISTRIBUTION", "Error transmitiendo resultados P2P a ${node.address}: ${e.message}")
+                                }
+                            }
+
+                            metricsDao.finishExperiment(
+                                experimentId = cleanAlbumId,
+                                completedAt = System.currentTimeMillis(),
+                                durationMs = (System.nanoTime() - experimentStartNanos) / 1_000_000L,
+                                successfulTasks = allPendingTasks.size,
+                                failedTasks = 0
+                            )
+                        } catch (e: Exception) {
+                            Log.e("CLASSIFICATION", "Error durante el procesamiento distribuido en segundo plano: ${e.message}")
+                        }
+                    }
 
                 } catch (e: Exception) {
                     Log.e("CLASSIFICATION", "Error durante el procesamiento distribuido: ${e.message}")
@@ -549,6 +578,30 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
             } catch (e: Exception) {
                 Log.e("SYNC_BACKEND", "Error sincronizando con backend: ${e.message}")
             }
+        }
+    }
+
+    private fun resolveGalleryFileName(app: Application, uri: Uri): String {
+        val rawName = try {
+            app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIdx >= 0 && cursor.moveToFirst()) cursor.getString(nameIdx) else null
+            } ?: uri.lastPathSegment?.substringAfterLast('/')
+        } catch (_: Exception) {
+            uri.lastPathSegment?.substringAfterLast('/')
+        }
+
+        val cleaned = rawName
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.replace(Regex("[^A-Za-z0-9._\\- ]"), "_")
+            ?.trim()
+            .orEmpty()
+
+        return if (cleaned.isNotBlank() && cleaned != "." && cleaned != "..") {
+            cleaned
+        } else {
+            "foto_${UUID.randomUUID().toString().take(8)}.jpg"
         }
     }
 

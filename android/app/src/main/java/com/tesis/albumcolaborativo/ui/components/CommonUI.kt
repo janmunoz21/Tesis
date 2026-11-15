@@ -3,7 +3,6 @@ package com.tesis.albumcolaborativo.ui.components
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PhotoAlbum
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -13,7 +12,6 @@ import androidx.compose.ui.unit.dp
 fun BottomNavigationBar(
     currentScreen: String = "home",
     onNavigateToHome: () -> Unit = {},
-    onNavigateToAlbums: () -> Unit = {},
     onNavigateToP2P: () -> Unit = {},
     onNavigateToProfile: () -> Unit = {}
 ) {
@@ -26,12 +24,6 @@ fun BottomNavigationBar(
             label = { Text("Inicio") },
             selected = currentScreen == "home",
             onClick = onNavigateToHome
-        )
-        NavigationBarItem(
-            icon = { Icon(Icons.Filled.PhotoAlbum, contentDescription = null) },
-            label = { Text("Álbumes") },
-            selected = currentScreen == "albums",
-            onClick = onNavigateToAlbums
         )
         NavigationBarItem(
             icon = { Icon(Icons.Filled.Public, contentDescription = null) },

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,11 +72,8 @@ class ImagePreprocessor(private val context: Context) {
                     originalBitmap.recycle()
                 }
 
-                val photoId = UUID.randomUUID().toString()
-                val outputFile = File(
-                    context.filesDir,
-                    "prepared_$photoId.jpg"
-                )
+                val originalName = resolveDisplayName(uri)
+                val outputFile = createPreparedFile(originalName)
 
                 FileOutputStream(outputFile).use { outputStream ->
                     resizedBitmap.compress(
@@ -110,8 +108,7 @@ class ImagePreprocessor(private val context: Context) {
             val resizedBitmap = Bitmap.createScaledBitmap(originalBitmap, 224, 224, true)
             if (resizedBitmap != originalBitmap) originalBitmap.recycle()
 
-            val photoId = UUID.randomUUID().toString()
-            val outputFile = File(context.filesDir, "prepared_$photoId.jpg")
+            val outputFile = createPreparedFile(file.name)
 
             FileOutputStream(outputFile).use { outputStream ->
                 resizedBitmap.compress(Bitmap.CompressFormat.JPEG, 90, outputStream)
@@ -121,6 +118,42 @@ class ImagePreprocessor(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Error procesando archivo ${file.absolutePath}: ${e.message}")
             null
+        }
+    }
+
+    private fun createPreparedFile(rawName: String?): File {
+        val safeName = sanitizeFileName(rawName)
+        val folder = File(context.filesDir, "prepared_${UUID.randomUUID()}").apply { mkdirs() }
+        return File(folder, safeName)
+    }
+
+    private fun resolveDisplayName(uri: Uri): String? {
+        if (uri.scheme == "file") {
+            return File(uri.path.orEmpty()).name
+        }
+        return try {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(nameIndex)
+                } else null
+            } ?: uri.lastPathSegment?.substringAfterLast('/')
+        } catch (_: Exception) {
+            uri.lastPathSegment?.substringAfterLast('/')
+        }
+    }
+
+    private fun sanitizeFileName(rawName: String?): String {
+        val cleaned = rawName
+            ?.substringAfterLast('/')
+            ?.substringAfterLast('\\')
+            ?.replace(Regex("[^A-Za-z0-9._\\- ]"), "_")
+            ?.trim()
+            .orEmpty()
+        return if (cleaned.isNotBlank() && cleaned != "." && cleaned != "..") {
+            cleaned
+        } else {
+            "foto_${UUID.randomUUID().toString().take(8)}.jpg"
         }
     }
 

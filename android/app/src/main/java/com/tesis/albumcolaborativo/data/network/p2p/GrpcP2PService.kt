@@ -179,7 +179,13 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                                 var realPath = ""
                                 if (!remoteRes.imageBytesBase64.isNullOrEmpty()) {
                                     try {
-                                        val cacheFile = File(context.cacheDir, "p2p_synced_${remoteRes.taskId}.jpg")
+                                        val syncedName = remoteRes.fileName
+                                            ?.substringAfterLast('/')
+                                            ?.substringAfterLast('\\')
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: "p2p_synced_${remoteRes.taskId}.jpg"
+                                        val syncFolder = File(context.cacheDir, "p2p_synced_${remoteRes.taskId}").apply { mkdirs() }
+                                        val cacheFile = File(syncFolder, syncedName)
                                         val b = android.util.Base64.decode(remoteRes.imageBytesBase64, android.util.Base64.DEFAULT)
                                         cacheFile.writeBytes(b)
                                         realPath = cacheFile.absolutePath
@@ -274,10 +280,17 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                 val payload = gson.fromJson(task.payloadJson, Map::class.java)
                 val base64Str = payload["imageBytesBase64"] as? String
                 var savedPath = payload["localPath"] as? String ?: payload["imagePath"] as? String ?: ""
+                val preferredName = (payload["fileName"] as? String)
+                    ?.substringAfterLast('/')
+                    ?.substringAfterLast('\\')
+                    ?.takeIf { it.isNotBlank() }
+                    ?: File(savedPath).name.takeIf { it.isNotBlank() }
+                    ?: "p2p_pool_${task.taskId}.jpg"
 
                 if (!base64Str.isNullOrEmpty()) {
                     val bytes = android.util.Base64.decode(base64Str, android.util.Base64.DEFAULT)
-                    val cacheFile = File(context.cacheDir, "p2p_pool_${task.taskId}.jpg")
+                    val poolFolder = File(context.cacheDir, "p2p_pool_${task.taskId}").apply { mkdirs() }
+                    val cacheFile = File(poolFolder, preferredName)
                     cacheFile.writeBytes(bytes)
                     savedPath = cacheFile.absolutePath
                 }
@@ -285,6 +298,7 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                 val newPayloadJson = org.json.JSONObject().apply {
                     put("localPath", savedPath)
                     put("imagePath", savedPath)
+                    put("fileName", preferredName)
                     put("albumId", request.albumId)
                     put("PENDIENTE", true)
                 }.toString()
@@ -315,11 +329,20 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                 try {
                     val payload = gson.fromJson(task.payloadJson, Map::class.java)
                     val base64Str = payload["imageBytesBase64"] as? String
+                    val preferredName = (payload["fileName"] as? String)
+                        ?.substringAfterLast('/')
+                        ?.substringAfterLast('\\')
+                        ?.takeIf { it.isNotBlank() }
+                        ?: (payload["localPath"] as? String ?: payload["imagePath"] as? String)
+                            ?.let { File(it).name }
+                            ?.takeIf { it.isNotBlank() }
+                        ?: "p2p_received_${task.taskId}.jpg"
                     var imageFile: File? = null
 
                     if (!base64Str.isNullOrEmpty()) {
                         val bytes = android.util.Base64.decode(base64Str, android.util.Base64.DEFAULT)
-                        val cacheFile = File(context.cacheDir, "p2p_received_${task.taskId}.jpg")
+                        val receivedFolder = File(context.cacheDir, "p2p_received_${task.taskId}").apply { mkdirs() }
+                        val cacheFile = File(receivedFolder, preferredName)
                         cacheFile.writeBytes(bytes)
                         imageFile = cacheFile
                     } else {
@@ -379,7 +402,8 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                                 predictedClassIndex = bestIndex,
                                 predictedScore = bestScore,
                                 inferenceTimeMs = duration,
-                                imageBytesBase64 = imgBytesBase64
+                                imageBytesBase64 = imgBytesBase64,
+                                fileName = imageFile.name
                             )
                         )
                     }
