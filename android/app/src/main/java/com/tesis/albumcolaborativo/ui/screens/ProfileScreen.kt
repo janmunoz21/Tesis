@@ -139,7 +139,6 @@ fun ProfileScreen(
                     )
                 }
             }
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -151,21 +150,21 @@ fun ProfileScreen(
                     title = "Álbumes",
                     value = "$totalAlbumes",
                     icon = "📁",
-                    iconBg = Color(0xFFE3F2FD)
+                    iconBg = Color(0xFF2196F3).copy(alpha = 0.15f)
                 )
                 MetricCard(
                     modifier = Modifier.weight(1f),
                     title = "Fotos",
                     value = "$totalFotos",
                     icon = "🖼️",
-                    iconBg = Color(0xFFE8F5E9)
+                    iconBg = Color(0xFF4CAF50).copy(alpha = 0.15f)
                 )
                 MetricCard(
                     modifier = Modifier.weight(1f),
                     title = "Sesiones",
                     value = "1",
                     icon = "⚡",
-                    iconBg = Color(0xFFFFF3E0)
+                    iconBg = Color(0xFFFFB300).copy(alpha = 0.15f)
                 )
             }
 
@@ -174,6 +173,7 @@ fun ProfileScreen(
                 Text(
                     text = "Configuración",
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
@@ -181,10 +181,11 @@ fun ProfileScreen(
                 ElevatedCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.elevatedCardColors(containerColor = Color.White)
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
                 ) {
                     Column {
-                        // 👇 Redirige a la pantalla dedicada
                         SettingItem(
                             icon = Icons.Default.Edit,
                             iconTint = Color(0xFF2196F3),
@@ -192,7 +193,10 @@ fun ProfileScreen(
                             onClick = onNavigateToEditProfile
                         )
 
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = Color.LightGray.copy(alpha = 0.3f))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
 
                         SettingItem(
                             icon = Icons.Default.Notifications,
@@ -204,7 +208,10 @@ fun ProfileScreen(
                             }
                         )
 
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = Color.LightGray.copy(alpha = 0.3f))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
 
                         Row(
                             modifier = Modifier
@@ -220,7 +227,11 @@ fun ProfileScreen(
                                     tint = Color(0xFF2196F3)
                                 )
                                 Spacer(modifier = Modifier.width(16.dp))
-                                Text("Modo nodo automático", fontWeight = FontWeight.Medium)
+                                Text(
+                                    text = "Modo nodo automático",
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                             Switch(
                                 checked = autoNodeEnabled,
@@ -231,7 +242,10 @@ fun ProfileScreen(
                             )
                         }
 
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = Color.LightGray.copy(alpha = 0.3f))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
 
                         SettingItem(
                             icon = Icons.Default.Lock,
@@ -240,14 +254,16 @@ fun ProfileScreen(
                             onClick = {}
                         )
 
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = Color.LightGray.copy(alpha = 0.3f))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
 
                         // Opción de Cerrar Sesión
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
-                                .background(Color.Transparent),
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TextButton(
@@ -289,7 +305,9 @@ fun MetricCard(
     ElevatedCard(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.elevatedCardColors(containerColor = Color.White)
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Surface(
@@ -302,8 +320,17 @@ fun MetricCard(
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
-            Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(text = title, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -326,12 +353,16 @@ fun SettingItem(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(imageVector = icon, contentDescription = null, tint = iconTint)
             Spacer(modifier = Modifier.width(16.dp))
-            Text(title, fontWeight = FontWeight.Medium)
+            Text(
+                text = title,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = null,
-            tint = Color.Gray,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
     }

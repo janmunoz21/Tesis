@@ -44,6 +44,9 @@ fun UploadPhotosScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val primaryBlue = Color(0xFF2196F3)
+    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+    val infoTextColor = if (isDark) Color(0xFF90CAF9) else Color(0xFF1565C0)
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetMultipleContents()
@@ -78,9 +81,9 @@ fun UploadPhotosScreen(
                 // Info Box según el rol
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = Color(0xFFE3F2FD).copy(alpha = 0.5f),
+                    color = primaryBlue.copy(alpha = 0.12f),
                     shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2196F3).copy(alpha = 0.3f))
+                    border = androidx.compose.foundation.BorderStroke(1.dp, primaryBlue.copy(alpha = 0.35f))
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -90,7 +93,7 @@ fun UploadPhotosScreen(
                             modifier = Modifier
                                 .width(4.dp)
                                 .height(48.dp)
-                                .background(Color(0xFF2196F3), RoundedCornerShape(2.dp))
+                                .background(primaryBlue, RoundedCornerShape(2.dp))
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
@@ -99,7 +102,7 @@ fun UploadPhotosScreen(
                             else
                                 "Selecciona tus fotos y presiona 'Enviar fotos al Creador'. El creador iniciará el procesamiento distribuido para todos.",
                             fontSize = 13.sp,
-                            color = Color(0xFF1976D2),
+                            color = infoTextColor,
                             lineHeight = 18.sp
                         )
                     }
@@ -114,8 +117,8 @@ fun UploadPhotosScreen(
                         .height(90.dp)
                         .clickable { photoPickerLauncher.launch("image/*") },
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFF8F9FA),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2196F3).copy(alpha = 0.5f))
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, primaryBlue.copy(alpha = 0.5f))
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -128,7 +131,7 @@ fun UploadPhotosScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 "Toca para elegir fotos de tu galería",
-                                color = Color(0xFF2196F3),
+                                color = primaryBlue,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
                             )
@@ -141,7 +144,8 @@ fun UploadPhotosScreen(
                 Text(
                     text = "Fotos seleccionadas (${uiState.selectedUris.size}/200)",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -182,7 +186,10 @@ fun UploadPhotosScreen(
                             }
                         },
                         enabled = uiState.selectedUris.isNotEmpty() && !uiState.isProcessing,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4CAF50),
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
@@ -190,7 +197,7 @@ fun UploadPhotosScreen(
                     ) {
                         Icon(Icons.Default.CloudUpload, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Enviar fotos al Creador del Álbum", fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Enviar fotos al Creador del Álbum", fontWeight = FontWeight.Bold)
                     }
                 } else {
                     OutlinedButton(
@@ -219,7 +226,10 @@ fun UploadPhotosScreen(
                             }
                         },
                         enabled = !uiState.isProcessing,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2196F3)),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = primaryBlue,
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp),
@@ -229,7 +239,6 @@ fun UploadPhotosScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (uiState.isProcessing) "Distribuyendo y Procesando..." else "2. Iniciar Procesamiento Distribuido P2P",
-                            color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
@@ -255,7 +264,7 @@ fun SelectedPhotoCard(uri: Uri, onRemove: () -> Unit) {
         modifier = Modifier
             .aspectRatio(1f)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFEAEEF2))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     ) {
         AsyncImage(
             model = uri,

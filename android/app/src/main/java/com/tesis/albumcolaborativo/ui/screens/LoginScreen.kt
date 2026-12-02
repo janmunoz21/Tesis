@@ -74,7 +74,7 @@ fun LoginScreen(
                 text = "Ingresar",
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.Black,
+                color = primaryColor,
                 modifier = Modifier.align(Alignment.Start)
             )
 
@@ -153,7 +153,7 @@ fun LoginScreen(
             }
         }
 
-        // Seccion Inferior (Boton "Ingresar" y enlaces)
+        // Seccion Inferior (Boton "Ingresar")
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth()

@@ -23,12 +23,10 @@ interface ApiService {
         @Body request: RestablecerContrasenaRequest
     ): Response<Map<String, String>>
 
-    // En ApiService.kt (Android)
-
     @PUT("api/usuarios/perfil")
     suspend fun editarPerfil(
         @Body request: EditarPerfilRequest
-    ): Response<UsuarioDto> // O tu DTO de Usuario equivalente
+    ): Response<UsuarioDto>
 
     @PUT("api/usuarios/cambiar-contrasena")
     suspend fun cambiarContrasena(

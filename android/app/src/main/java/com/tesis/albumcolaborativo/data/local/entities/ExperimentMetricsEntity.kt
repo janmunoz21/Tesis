@@ -21,7 +21,5 @@ data class ExperimentMetricsEntity(
     val totalDurationMs: Long? = null,
 
     val successfulTasks: Int = 0,
-    val failedTasks: Int = 0,
-
-    val peakRamMb: Long? = null
+    val failedTasks: Int = 0
 )

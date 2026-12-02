@@ -30,21 +30,10 @@ interface ExperimentMetricsDao {
 
     @Query("""
         UPDATE experiment_metrics
-        SET peakRamMb = :peakRamMb
-        WHERE experimentId = :experimentId
-    """)
-    suspend fun updatePeakRam(
-        experimentId: String,
-        peakRamMb: Long
-    ): Int
-
-    @Query("""
-        UPDATE experiment_metrics
         SET completedAt = :completedAt,
             totalDurationMs = :durationMs,
             successfulTasks = :successfulTasks,
-            failedTasks = :failedTasks,
-            peakRamMb = :peakRamMb
+            failedTasks = :failedTasks
         WHERE experimentId = :experimentId
     """)
     suspend fun finishExperiment(
@@ -52,7 +41,6 @@ interface ExperimentMetricsDao {
         completedAt: Long,
         durationMs: Long,
         successfulTasks: Int,
-        failedTasks: Int,
-        peakRamMb: Long
+        failedTasks: Int
     ): Int
 }

@@ -41,11 +41,11 @@ fun HomeScreen(
     LaunchedEffect(Unit) {
         userName = tokenManager.obtenerNombreUsuario()
         viewModel.cargarMisAlbumes()
-        viewModel.cargarInvitacionesPendientes() // Carga las invitaciones desde PostgreSQL
+        viewModel.cargarInvitacionesPendientes()
     }
 
     val uiState by viewModel.uiState.collectAsState()
-    val invitaciones by viewModel.invitaciones.collectAsState() // Observa la lista de invitaciones
+    val invitaciones by viewModel.invitaciones.collectAsState()
 
     var showJoinDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
@@ -277,7 +277,7 @@ fun HeaderSection(
 
             Surface(
                 shape = CircleShape,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 2.dp,
                 modifier = Modifier.size(42.dp)
             ) {

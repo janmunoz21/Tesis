@@ -48,34 +48,42 @@ class NsdDiscoveryManager(context: Context) {
      * Registra el nodo local en la red Wi-Fi mediante mDNS (CU-C-02).
      */
     fun registerService(port: Int, deviceName: String = Build.MODEL) {
-        if (_isAdvertising.value) {
-            Log.d(TAG, "El servicio mDNS ya está registrado.")
+        if (registrationListener != null) {
+            Log.d(TAG, "El servicio mDNS ya está registrado o registrándose.")
             return
         }
 
         val cleanDeviceName = formatDeviceName(deviceName)
-        val serviceName = "$SERVICE_NAME_PREFIX$cleanDeviceName"
         val serviceInfo = NsdServiceInfo().apply {
-            this.serviceName = serviceName
+            this.serviceName = "$SERVICE_NAME_PREFIX$cleanDeviceName"
             this.serviceType = SERVICE_TYPE
             this.port = port
         }
 
-        registrationListener = object : NsdManager.RegistrationListener {
+        val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(registeredServiceInfo: NsdServiceInfo) {
+                if (registrationListener !== this) {
+                    try { nsdManager.unregisterService(this) } catch (_: Exception) {}
+                    return
+                }
                 currentServiceName = registeredServiceInfo.serviceName
                 _isAdvertising.value = true
-                Log.i(TAG, "Servicio mDNS registrado con éxito: ${registeredServiceInfo.serviceName}")
+                Log.i(TAG, "Servicio mDNS registrado: ${registeredServiceInfo.serviceName}")
             }
 
             override fun onRegistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
-                _isAdvertising.value = false
-                Log.e(TAG, "Error al registrar servicio mDNS. Código de error: $errorCode")
+                if (registrationListener === this) {
+                    registrationListener = null
+                    _isAdvertising.value = false
+                }
+                Log.e(TAG, "Error al registrar servicio mDNS. Código: $errorCode")
             }
 
             override fun onServiceUnregistered(arg0: NsdServiceInfo) {
-                _isAdvertising.value = false
-                Log.i(TAG, "Servicio mDNS dado de baja exitosamente.")
+                if (registrationListener == null || registrationListener === this) {
+                    _isAdvertising.value = false
+                }
+                Log.i(TAG, "Servicio mDNS dado de baja.")
             }
 
             override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) {
@@ -83,13 +91,11 @@ class NsdDiscoveryManager(context: Context) {
             }
         }
 
+        registrationListener = listener
         try {
-            nsdManager.registerService(
-                serviceInfo,
-                NsdManager.PROTOCOL_DNS_SD,
-                registrationListener
-            )
+            nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
         } catch (e: Exception) {
+            registrationListener = null
             Log.e(TAG, "Excepción al registrar servicio mDNS: ${e.message}")
         }
     }
@@ -98,14 +104,14 @@ class NsdDiscoveryManager(context: Context) {
      * Detiene el registro del nodo local en la red mDNS.
      */
     fun unregisterService() {
-        registrationListener?.let { listener ->
-            try {
-                nsdManager.unregisterService(listener)
-            } catch (e: Exception) {
-                Log.e(TAG, "Excepción al desregistrar mDNS: ${e.message}")
-            }
-            registrationListener = null
-            _isAdvertising.value = false
+        val listener = registrationListener ?: return
+        registrationListener = null
+        _isAdvertising.value = false
+        try {
+            nsdManager.unregisterService(listener)
+        } catch (e: Exception) {
+            // Si aún se estaba registrando, onServiceRegistered lo dará de baja solo
+            Log.e(TAG, "Excepción al desregistrar mDNS: ${e.message}")
         }
     }
 
@@ -113,7 +119,7 @@ class NsdDiscoveryManager(context: Context) {
      * Inicia el escaneo continuo de la subred Wi-Fi local mediante mDNS (CU-C-01).
      */
     fun startDiscovery() {
-        if (_isDiscovering.value) {
+        if (discoveryListener != null) {
             Log.d(TAG, "El escaneo mDNS ya está en marcha.")
             return
         }
@@ -124,20 +130,22 @@ class NsdDiscoveryManager(context: Context) {
                     setReferenceCounted(true)
                     acquire()
                 }
-                Log.i(TAG, "MulticastLock adquirido para recepción mDNS en Wi-Fi.")
             }
         } catch (e: Exception) {
             Log.e(TAG, "Error al adquirir MulticastLock: ${e.message}")
         }
 
-        discoveryListener = object : NsdManager.DiscoveryListener {
+        val listener = object : NsdManager.DiscoveryListener {
             override fun onDiscoveryStarted(regType: String) {
+                if (discoveryListener !== this) {
+                    try { nsdManager.stopServiceDiscovery(this) } catch (_: Exception) {}
+                    return
+                }
                 _isDiscovering.value = true
                 Log.i(TAG, "Iniciado escaneo mDNS para tipo: $regType")
             }
 
             override fun onServiceFound(service: NsdServiceInfo) {
-                Log.d(TAG, "Servicio mDNS encontrado: ${service.serviceName}")
                 if (service.serviceType == SERVICE_TYPE || service.serviceType.contains("albumcolaborativo")) {
                     val myService = currentServiceName ?: ""
                     if (myService.isBlank() || !service.serviceName.startsWith(myService)) {
@@ -147,7 +155,6 @@ class NsdDiscoveryManager(context: Context) {
             }
 
             override fun onServiceLost(service: NsdServiceInfo) {
-                Log.i(TAG, "Servicio mDNS perdido: ${service.serviceName}")
                 _discoveredNodes.update { currentNodes ->
                     val filtered = currentNodes.filter { it.nodeId != service.serviceName }
                     (filtered + manualNodes).distinctBy { it.address }
@@ -155,14 +162,18 @@ class NsdDiscoveryManager(context: Context) {
             }
 
             override fun onDiscoveryStopped(serviceType: String) {
-                _isDiscovering.value = false
+                if (discoveryListener == null || discoveryListener === this) {
+                    _isDiscovering.value = false
+                }
                 Log.i(TAG, "Escaneo mDNS detenido.")
             }
 
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
-                _isDiscovering.value = false
+                if (discoveryListener === this) {
+                    discoveryListener = null
+                    _isDiscovering.value = false
+                }
                 Log.e(TAG, "Fallo al iniciar escaneo mDNS: $errorCode")
-                stopDiscovery()
             }
 
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {
@@ -170,13 +181,11 @@ class NsdDiscoveryManager(context: Context) {
             }
         }
 
+        discoveryListener = listener
         try {
-            nsdManager.discoverServices(
-                SERVICE_TYPE,
-                NsdManager.PROTOCOL_DNS_SD,
-                discoveryListener
-            )
+            nsdManager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
         } catch (e: Exception) {
+            discoveryListener = null
             Log.e(TAG, "Excepción al iniciar descubrimiento mDNS: ${e.message}")
         }
     }
@@ -290,14 +299,13 @@ class NsdDiscoveryManager(context: Context) {
      * Detiene el escaneo mDNS de la red local.
      */
     fun stopDiscovery() {
-        discoveryListener?.let { listener ->
-            try {
-                nsdManager.stopServiceDiscovery(listener)
-            } catch (e: Exception) {
-                Log.e(TAG, "Excepción al detener descubrimiento mDNS: ${e.message}")
-            }
-            discoveryListener = null
-            _isDiscovering.value = false
+        val listener = discoveryListener ?: return
+        discoveryListener = null
+        _isDiscovering.value = false
+        try {
+            nsdManager.stopServiceDiscovery(listener)
+        } catch (e: Exception) {
+            Log.e(TAG, "Excepción al detener descubrimiento mDNS: ${e.message}")
         }
     }
 

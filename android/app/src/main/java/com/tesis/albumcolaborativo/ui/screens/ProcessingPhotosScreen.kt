@@ -2,7 +2,10 @@ package com.tesis.albumcolaborativo.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -38,6 +41,9 @@ fun ProcessingPhotosScreen(
     viewModel: ProcessingPhotosViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val isDark = isSystemInDarkTheme()
+    val accentBlueText = if (isDark) Color(0xFF90CAF9) else Color(0xFF1565C0)
+    val dashColor = MaterialTheme.colorScheme.outlineVariant
 
     LaunchedEffect(albumId) {
         viewModel.observeAlbum(albumId)
@@ -62,6 +68,7 @@ fun ProcessingPhotosScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -76,25 +83,19 @@ fun ProcessingPhotosScreen(
                     else -> "Tareas preparadas para procesar"
                 },
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = "Álbum ID: $albumId",
-                color = Color.Gray,
-                style = MaterialTheme.typography.bodySmall
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(Modifier.height(32.dp))
 
-            // Indicador Central Animado / Visual
             Box(
                 modifier = Modifier.size(200.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(Modifier.fillMaxSize()) {
                     drawCircle(
-                        color = Color.LightGray,
+                        color = dashColor,
                         style = Stroke(
                             width = 2f,
                             pathEffect = PathEffect.dashPathEffect(
@@ -108,11 +109,8 @@ fun ProcessingPhotosScreen(
                 Surface(
                     modifier = Modifier.size(80.dp),
                     shape = CircleShape,
-                    color = Color.White,
-                    border = androidx.compose.foundation.BorderStroke(
-                        2.dp,
-                        Blue
-                    )
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(2.dp, Blue)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text("📸", fontSize = 32.sp)
@@ -130,7 +128,8 @@ fun ProcessingPhotosScreen(
             ) {
                 Text(
                     "Progreso del álbum",
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
                     "${uiState.progressPercent}%",
@@ -154,7 +153,7 @@ fun ProcessingPhotosScreen(
                     .height(12.dp)
                     .clip(CircleShape),
                 color = Green,
-                trackColor = Color(0xFFE8F5E9)
+                trackColor = Green.copy(alpha = 0.2f)
             )
 
             Spacer(Modifier.height(24.dp))
@@ -163,7 +162,7 @@ fun ProcessingPhotosScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                color = Color(0xFFF8F9FA)
+                color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -172,13 +171,13 @@ fun ProcessingPhotosScreen(
                     Text(
                         "Resumen de Procesamiento P2P",
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     StatusRow(
                         label = "Total de imágenes del álbum",
                         count = uiState.totalTasks,
-                        color = Color.Black
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
                     StatusRow(
@@ -197,7 +196,7 @@ fun ProcessingPhotosScreen(
                         StatusRow(
                             label = "Otros estados",
                             count = uiState.otherTasks,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -205,12 +204,12 @@ fun ProcessingPhotosScreen(
 
             Spacer(Modifier.height(16.dp))
 
-            // Tarjeta con métricas de rendimiento y recursos (TIEMPO PROMEDIO, RECURSOS Y TIEMPO TOTAL)
+            // Tarjeta con métricas de rendimiento y recursos
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Blue.copy(alpha = 0.3f)),
-                color = Color(0xFFE3F2FD).copy(alpha = 0.25f)
+                border = BorderStroke(1.dp, Blue.copy(alpha = 0.35f)),
+                color = Blue.copy(alpha = 0.12f)
             ) {
                 Column(
                     modifier = Modifier.padding(20.dp),
@@ -220,27 +219,34 @@ fun ProcessingPhotosScreen(
                         "⚡ Métricas de Rendimiento P2P",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleSmall,
-                        color = Color(0xFF1565C0)
+                        color = accentBlueText
                     )
 
-                    HorizontalDivider(color = Blue.copy(alpha = 0.2f))
+                    HorizontalDivider(color = Blue.copy(alpha = 0.25f))
 
                     MetricDetailRow(
                         icon = "⏱️",
                         label = "T. Promedio / Foto (Bloque)",
-                        value = "${uiState.avgInferenceTimeMs} ms / foto"
+                        value = "${uiState.avgInferenceTimeMs} ms / foto",
+                        valueColor = accentBlueText
                     )
 
                     MetricDetailRow(
                         icon = "📊",
                         label = "Recursos de Hardware Usados",
-                        value = "RAM: ${uiState.ramUsedMb} MB · CPU: ~${uiState.cpuLoadPercent}% (${uiState.cpuCores} núcleos)"
+                        value = "RAM: ${uiState.ramUsedMb} MB · CPU: ~${uiState.cpuLoadPercent}% (${uiState.cpuCores} núcleos)",
+                        valueColor = accentBlueText
                     )
 
                     MetricDetailRow(
                         icon = "🚀",
                         label = "Tiempo Total Proceso Completo",
-                        value = String.format(java.util.Locale.getDefault(), "%.2f s", maxOf(0.1f, uiState.totalExecutionTimeMs / 1000.0f))
+                        value = String.format(
+                            java.util.Locale.getDefault(),
+                            "%.2f s",
+                            maxOf(0.1f, uiState.totalExecutionTimeMs / 1000.0f)
+                        ),
+                        valueColor = accentBlueText
                     )
                 }
             }
@@ -258,7 +264,7 @@ fun ProcessingPhotosScreen(
                     else ->
                         "El sistema está clasificando cada foto mediante la red neuronal MobileNetV3."
                 },
-                color = Color.Gray,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
 
@@ -271,7 +277,8 @@ fun ProcessingPhotosScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Blue
+                    containerColor = Blue,
+                    contentColor = Color.White
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
@@ -323,7 +330,7 @@ private fun StatusRow(
         Text(
             text = label,
             modifier = Modifier.weight(1f),
-            color = Color.Black
+            color = MaterialTheme.colorScheme.onSurface
         )
 
         Text(
@@ -338,18 +345,32 @@ private fun StatusRow(
 private fun MetricDetailRow(
     icon: String,
     label: String,
-    value: String
+    value: String,
+    valueColor: Color
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(icon, fontSize = 14.sp)
             Spacer(Modifier.width(8.dp))
-            Text(label, style = MaterialTheme.typography.bodySmall, color = Color.DarkGray)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = valueColor
+        )
     }
 }

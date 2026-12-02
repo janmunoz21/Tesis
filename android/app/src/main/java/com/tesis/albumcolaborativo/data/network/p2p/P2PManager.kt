@@ -83,7 +83,6 @@ object P2PManager {
         if (inviterAddress.isNotBlank()) {
             activeCreatorAddress = inviterAddress
             activeCreatorPort = if (inviterPort > 0) inviterPort else 50051
-            nsdManager?.addManualNode(inviterAddress, activeCreatorPort, inviterName)
         }
         _pendingInvitation.value = P2PInviteEvent(albumId, albumName, inviterName, inviterAddress, activeCreatorPort)
     }
@@ -107,7 +106,6 @@ object P2PManager {
     }
 
     fun getDiscoveredNodes(): StateFlow<List<ProcessingNode>> {
-        grpcService?.startServer()
         return nsdManager?.discoveredNodes ?: MutableStateFlow(emptyList())
     }
 

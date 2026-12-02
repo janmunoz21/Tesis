@@ -17,7 +17,6 @@ class AuthInterceptor(private val context: Context) : Interceptor {
         val requestBuilder = chain.request().newBuilder()
 
         if (!token.isNullOrEmpty()) {
-            // Asegúrate de que no tenga comillas dobles al inicio o final si el backend devolvió el String crudo
             val cleanToken = token.replace("\"", "").trim()
             requestBuilder.addHeader("Authorization", "Bearer $cleanToken")
         } else {

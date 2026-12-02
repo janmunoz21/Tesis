@@ -58,6 +58,12 @@ fun EditProfileScreen(
     var passErrorMsg by remember { mutableStateOf<String?>(null) }
 
     val primaryColor = Color(0xFF2196F3)
+    // Verde adaptable para mensajes de éxito en claro y oscuro
+    val successColor = if (androidx.compose.foundation.isSystemInDarkTheme()) {
+        Color(0xFF81C784)
+    } else {
+        Color(0xFF2E7D32)
+    }
 
     Scaffold(
         topBar = {
@@ -72,8 +78,9 @@ fun EditProfileScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.White,
-                    titleContentColor = Color.Black
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         }
@@ -90,7 +97,9 @@ fun EditProfileScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
             ) {
                 Row(
                     modifier = Modifier.padding(20.dp),
@@ -115,12 +124,13 @@ fun EditProfileScreen(
                         Text(
                             text = nombre,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = userEmail,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -133,7 +143,7 @@ fun EditProfileScreen(
                 text = "Información Personal",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.Black
+                color = MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -141,7 +151,9 @@ fun EditProfileScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     OutlinedTextField(
@@ -161,12 +173,21 @@ fun EditProfileScreen(
 
                     if (nameErrorMsg != null) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = nameErrorMsg!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        Text(
+                            text = nameErrorMsg!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
                     }
 
                     if (nameSuccessMsg != null) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = nameSuccessMsg!!, color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(
+                            text = nameSuccessMsg!!,
+                            color = successColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -187,11 +208,18 @@ fun EditProfileScreen(
                         },
                         enabled = nombre.isNotBlank() && nombre != initialName && !isSavingName,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = primaryColor,
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier.align(Alignment.End)
                     ) {
                         if (isSavingName) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
                         } else {
                             Text("Guardar Nombre", fontWeight = FontWeight.Bold)
                         }
@@ -206,7 +234,7 @@ fun EditProfileScreen(
                 text = "Seguridad de la Cuenta",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.Black
+                color = MaterialTheme.colorScheme.onBackground
             )
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -214,7 +242,9 @@ fun EditProfileScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White)
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     OutlinedTextField(
@@ -272,12 +302,21 @@ fun EditProfileScreen(
 
                     if (passErrorMsg != null) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = passErrorMsg!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        Text(
+                            text = passErrorMsg!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
                     }
 
                     if (passSuccessMsg != null) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(text = passSuccessMsg!!, color = Color(0xFF2E7D32), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(
+                            text = passSuccessMsg!!,
+                            color = successColor,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
@@ -305,11 +344,18 @@ fun EditProfileScreen(
                         },
                         enabled = contrasenaActual.isNotBlank() && nuevaContrasena.length >= 8 && !isSavingPass,
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryColor),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = primaryColor,
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier.align(Alignment.End)
                     ) {
                         if (isSavingPass) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
                         } else {
                             Text("Cambiar Contraseña", fontWeight = FontWeight.Bold)
                         }

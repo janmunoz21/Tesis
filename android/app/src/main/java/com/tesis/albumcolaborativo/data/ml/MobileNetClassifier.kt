@@ -78,69 +78,8 @@ class MobileNetClassifier(context: Context) : AutoCloseable {
      * Clasifica una imagen guardada como archivo.
      * Devuelve los índices de las cinco clases con mayor puntuación.
      */
-    fun classify(imageFile: File): List<Pair<Int, Float>> {
-        require(imageFile.exists()) {
-            "No existe el archivo: ${imageFile.absolutePath}"
-        }
-
-        val bitmap = BitmapFactory.decodeFile(imageFile.absolutePath)
-            ?: throw IllegalArgumentException("No se pudo decodificar la imagen")
-
-        return try {
-            val resized = if (
-                bitmap.width == SIZE && bitmap.height == SIZE
-            ) {
-                bitmap
-            } else {
-                Bitmap.createScaledBitmap(bitmap, SIZE, SIZE, true)
-            }
-
-            try {
-                val input = Array(1) {
-                    Array(3) {
-                        Array(SIZE) {
-                            FloatArray(SIZE)
-                        }
-                    }
-                }
-
-                for (y in 0 until SIZE) {
-                    for (x in 0 until SIZE) {
-                        val pixel = resized.getPixel(x, y)
-
-                        val rgb = floatArrayOf(
-                            android.graphics.Color.red(pixel) / 255f,
-                            android.graphics.Color.green(pixel) / 255f,
-                            android.graphics.Color.blue(pixel) / 255f
-                        )
-
-                        for (c in 0 until 3) {
-                            input[0][c][y][x] =
-                                (rgb[c] - MEAN[c]) / STD[c]
-                        }
-                    }
-                }
-
-                val output = Array(1) {
-                    FloatArray(NUM_CLASSES)
-                }
-
-                interpreter.run(input, output)
-
-                output[0].indices
-                    .sortedByDescending { output[0][it] }
-                    .take(5)
-                    .map { index -> index to output[0][index] }
-
-            } finally {
-                if (resized !== bitmap) {
-                    resized.recycle()
-                }
-            }
-        } finally {
-            bitmap.recycle()
-        }
-    }
+    fun classify(imageFile: File): List<Pair<Int, Float>> =
+        classifyWithMetrics(imageFile).topPredictions
 
     fun classifyWithMetrics(imageFile: File): ClassificationMetrics {
         val totalStart = System.nanoTime()

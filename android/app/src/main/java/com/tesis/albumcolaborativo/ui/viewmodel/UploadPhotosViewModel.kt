@@ -3,6 +3,7 @@ package com.tesis.albumcolaborativo.ui.viewmodels
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Base64
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,6 +15,8 @@ import com.tesis.albumcolaborativo.data.local.entities.ClassificationResultEntit
 import com.tesis.albumcolaborativo.data.local.entities.ExperimentMetricsEntity
 import com.tesis.albumcolaborativo.data.local.entities.TaskQueueEntity
 import com.tesis.albumcolaborativo.data.ml.MobileNetClassifier
+import com.tesis.albumcolaborativo.data.model.FotoResultDto
+import com.tesis.albumcolaborativo.data.model.SyncAlbumResultsDto
 import com.tesis.albumcolaborativo.data.network.NetworkResult
 import com.tesis.albumcolaborativo.data.network.p2p.GrpcP2PClient
 import com.tesis.albumcolaborativo.data.network.p2p.P2PManager
@@ -33,6 +36,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
@@ -133,7 +137,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                 taskId = taskId,
                                 albumId = cleanAlbumId,
                                 tipoTarea = "PROCESAMIENTO_IMAGEN",
-                                payloadJson = org.json.JSONObject().apply {
+                                payloadJson = JSONObject().apply {
                                     put("localPath", preparedFile.absolutePath)
                                     put("imagePath", preparedFile.absolutePath)
                                     put("fileName", preparedFile.name)
@@ -152,14 +156,14 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                         // Registrar metadatos de fotos subidas en el backend PostgreSQL
                         try {
                             val fotosDto = tasksToEnqueue.map { task ->
-                                com.tesis.albumcolaborativo.data.model.FotoResultDto(
+                                FotoResultDto(
                                     taskId = task.taskId,
                                     propietarioId = "00000000-0000-0000-0000-000000000000",
                                     etiquetaConsolidada = "PENDIENTE",
                                     porcentajeConfianza = 0.5f
                                 )
                             }
-                            val request = com.tesis.albumcolaborativo.data.model.SyncAlbumResultsDto(
+                            val request = SyncAlbumResultsDto(
                                 albumId = cleanAlbumId,
                                 fotos = fotosDto
                             )
@@ -222,7 +226,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
 
             withContext(Dispatchers.IO) {
                 try {
-                    // 1. Descargar metadatos de fotos registradas en el backend PostgreSQL por el Creador o Invitados
+                    // Descargar metadatos de fotos registradas en el backend PostgreSQL por el Creador o Invitados
                     try {
                         val backendRes = albumRepository.obtenerMetadatosAlbum(cleanAlbumId)
                         if (backendRes is NetworkResult.Success) {
@@ -236,7 +240,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                         taskId = meta.id,
                                         albumId = cleanAlbumId,
                                         tipoTarea = "PROCESAMIENTO_IMAGEN",
-                                        payloadJson = org.json.JSONObject().apply {
+                                        payloadJson = JSONObject().apply {
                                             put("imagePath", meta.rutaArchivo)
                                             put("albumId", cleanAlbumId)
                                             put("PENDIENTE", true)
@@ -253,7 +257,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                         Log.d("UploadPhotosViewModel", "No se pudieron obtener metadatos backend: ${e.message}")
                     }
 
-                    // 2. Obtener TODAS las fotos pendientes acumuladas en este álbum
+                    // Obtener TODAS las fotos pendientes acumuladas en este álbum
                     var allPendingTasks = taskQueueRepository.getPendingTasks(cleanAlbumId)
 
                     // Si no hay registradas en la cola pero hay seleccionadas en pantalla
@@ -268,7 +272,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                         taskId = taskId,
                                         albumId = cleanAlbumId,
                                         tipoTarea = "PROCESAMIENTO_IMAGEN",
-                                        payloadJson = org.json.JSONObject().apply {
+                                        payloadJson = JSONObject().apply {
                                             put("localPath", preparedFile.absolutePath)
                                             put("imagePath", preparedFile.absolutePath)
                                             put("fileName", preparedFile.name)
@@ -358,7 +362,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                     }
 
                     // Navegar de inmediato a ProcessingPhotosScreen para mostrar el avance en vivo
-                    withContext(Dispatchers.Main) { onBlockAssigned(finalAssignedCount) }
+                    withContext(Dispatchers.Main) { onBlockAssigned(allPendingTasks.size) }
 
                     // Ejecutar la inferencia local y distribución P2P en paralelo en segundo plano
                     processingScope.launch {
@@ -370,7 +374,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                             MobileNetClassifier(appContext).use { classifier ->
                                                 block.tasks.forEach { task ->
                                                     try {
-                                                        val payload = org.json.JSONObject(task.payloadJson)
+                                                        val payload = JSONObject(task.payloadJson)
                                                         val filePath = payload.getString("imagePath")
                                                         val file = File(filePath)
 
@@ -378,7 +382,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                                             val metrics = classifier.classifyWithMetrics(file)
                                                             val predictionsJson = JSONArray().apply {
                                                                 metrics.topPredictions.forEach { (classIdx, score) ->
-                                                                    put(org.json.JSONObject().apply {
+                                                                    put(JSONObject().apply {
                                                                         put("classIndex", classIdx)
                                                                         put("label", classifier.getLabel(classIdx))
                                                                         put("score", score.toDouble())
@@ -421,14 +425,14 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                                 p2pRes.results.forEach { remoteRes ->
                                                     val matchingTask = block.tasks.find { it.taskId == remoteRes.taskId }
                                                     var realPath = if (matchingTask != null) {
-                                                        val payloadObj = org.json.JSONObject(matchingTask.payloadJson)
+                                                        val payloadObj = JSONObject(matchingTask.payloadJson)
                                                         payloadObj.optString("imagePath", payloadObj.optString("localPath", ""))
                                                     } else ""
 
                                                     if (realPath.isBlank() || !File(realPath).exists()) {
                                                         val preferredName = remoteRes.fileName?.takeIf { it.isNotBlank() }
                                                             ?: matchingTask?.let {
-                                                                val payloadObj = org.json.JSONObject(it.payloadJson)
+                                                                val payloadObj = JSONObject(it.payloadJson)
                                                                 payloadObj.optString("fileName", "")
                                                             }?.takeIf { it.isNotBlank() }
                                                             ?: "p2p_res_${remoteRes.taskId}.jpg"
@@ -436,7 +440,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                                         val cacheFile = File(resFolder, preferredName.substringAfterLast('/').substringAfterLast('\\'))
                                                         if (!remoteRes.imageBytesBase64.isNullOrEmpty()) {
                                                             try {
-                                                                val b = android.util.Base64.decode(remoteRes.imageBytesBase64, android.util.Base64.DEFAULT)
+                                                                val b = Base64.decode(remoteRes.imageBytesBase64, Base64.DEFAULT)
                                                                 cacheFile.writeBytes(b)
                                                                 realPath = cacheFile.absolutePath
                                                             } catch (_: Exception) {}
@@ -454,9 +458,9 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                                             predictedScore = remoteRes.predictedScore,
                                                             topPredictionsJson = remoteRes.topPredictionsJson,
                                                             preprocessingTimeMs = 0L,
-                                                            tensorPreparationTimeMs = 0L,
+                                                            tensorPreparationTimeMs = remoteRes.tensorPreparationTimeMs,
                                                             inferenceTimeMs = remoteRes.inferenceTimeMs,
-                                                            totalProcessingTimeMs = remoteRes.inferenceTimeMs,
+                                                            totalProcessingTimeMs = remoteRes.totalProcessingTimeMs.takeIf { it > 0 } ?: remoteRes.inferenceTimeMs,
                                                             deviceId = block.node.deviceName
                                                         )
                                                     )
@@ -468,7 +472,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                                 MobileNetClassifier(appContext).use { classifier ->
                                                     block.tasks.forEach { task ->
                                                         try {
-                                                            val payload = org.json.JSONObject(task.payloadJson)
+                                                            val payload = JSONObject(task.payloadJson)
                                                             val filePath = payload.getString("imagePath")
                                                             val file = File(filePath)
 
@@ -476,7 +480,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                                                                 val metrics = classifier.classifyWithMetrics(file)
                                                                 val predictionsJson = JSONArray().apply {
                                                                     metrics.topPredictions.forEach { (classIdx, score) ->
-                                                                        put(org.json.JSONObject().apply {
+                                                                        put(JSONObject().apply {
                                                                             put("classIndex", classIdx)
                                                                             put("label", classifier.getLabel(classIdx))
                                                                             put("score", score.toDouble())
@@ -561,7 +565,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                 if (resultadosLocales.isEmpty()) return@withContext
 
                 val fotosDto = resultadosLocales.map { result ->
-                    com.tesis.albumcolaborativo.data.model.FotoResultDto(
+                    FotoResultDto(
                         taskId = result.taskId,
                         propietarioId = "00000000-0000-0000-0000-000000000000",
                         etiquetaConsolidada = extractLabelFromJson(result.topPredictionsJson),
@@ -569,7 +573,7 @@ class UploadPhotosViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
 
-                val request = com.tesis.albumcolaborativo.data.model.SyncAlbumResultsDto(
+                val request = SyncAlbumResultsDto(
                     albumId = cleanAlbumId,
                     fotos = fotosDto
                 )

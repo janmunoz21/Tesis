@@ -24,8 +24,6 @@ class AuthRepository(context: Context) {
             if (response.isSuccessful && body != null) {
                 val token = body.token
                 tokenManager.guardarToken(token)
-
-                // Guardar nombre real devuelto por el servidor si viene disponible
                 val nombre = body.usuario?.nombre ?: email.substringBefore("@")
                 val correoReal = body.usuario?.correo ?: email
                 tokenManager.guardarUsuario(nombre, correoReal)

@@ -1,7 +1,9 @@
 package com.tesis.albumcolaborativo.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +40,10 @@ fun DownloadAlbumScreen(
 ) {
     val albumDetalle by albumViewModel.albumDetalle.collectAsState()
     val categoriesState by categoriesViewModel.uiState.collectAsState()
+
+    val primaryBlue = Color(0xFF2196F3)
+    val isDark = isSystemInDarkTheme()
+    val accentBlueText = if (isDark) Color(0xFF90CAF9) else Color(0xFF1565C0)
 
     LaunchedEffect(albumId) {
         albumViewModel.cargarDetalleAlbum(albumId)
@@ -103,6 +109,7 @@ fun DownloadAlbumScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.background)
                     .padding(24.dp)
             ) {
                 Button(
@@ -122,7 +129,10 @@ fun DownloadAlbumScreen(
                         .fillMaxWidth()
                         .height(56.dp),
                     shape = RoundedCornerShape(28.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2196F3))
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primaryBlue,
+                        contentColor = Color.White
+                    )
                 ) {
                     Icon(Icons.Default.Download, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -135,21 +145,22 @@ fun DownloadAlbumScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(horizontal = 24.dp)
         ) {
             val albumName = albumDetalle?.nombre?.takeIf { it.isNotBlank() } ?: "este álbum"
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFFE3F2FD).copy(alpha = 0.5f),
+                color = primaryBlue.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0xFF2196F3).copy(alpha = 0.5f))
+                border = BorderStroke(1.dp, primaryBlue.copy(alpha = 0.35f))
             ) {
                 Row(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = "Elige qué quieres descargar de $albumName.",
                         fontSize = 14.sp,
-                        color = Color(0xFF1976D2),
+                        color = accentBlueText,
                         lineHeight = 20.sp
                     )
                 }
@@ -165,7 +176,7 @@ fun DownloadAlbumScreen(
                             .weight(1f),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = Color(0xFF2196F3))
+                        CircularProgressIndicator(color = primaryBlue)
                     }
                 }
 
@@ -178,7 +189,7 @@ fun DownloadAlbumScreen(
                     ) {
                         Text(
                             text = "Aún no hay fotos clasificadas en este álbum para descargar.",
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 14.sp
                         )
                     }
@@ -192,11 +203,13 @@ fun DownloadAlbumScreen(
                             DownloadOptionItem(
                                 option = option,
                                 isSelected = option.id == selectedOptionId,
+                                accentColor = primaryBlue,
+                                selectedTitleColor = accentBlueText,
                                 onClick = { selectedOptionId = option.id }
                             )
                             HorizontalDivider(
                                 thickness = 0.5.dp,
-                                color = Color.LightGray.copy(alpha = 0.5f)
+                                color = MaterialTheme.colorScheme.outlineVariant
                             )
                         }
                     }
@@ -218,6 +231,8 @@ data class DownloadOption(
 fun DownloadOptionItem(
     option: DownloadOption,
     isSelected: Boolean = false,
+    accentColor: Color = Color(0xFF2196F3),
+    selectedTitleColor: Color = Color(0xFF1565C0),
     onClick: () -> Unit = {}
 ) {
     Row(
@@ -230,13 +245,17 @@ fun DownloadOptionItem(
         Surface(
             modifier = Modifier.size(48.dp),
             shape = RoundedCornerShape(10.dp),
-            color = if (isSelected) Color(0xFFE3F2FD) else Color(0xFFF5F5F5)
+            color = if (isSelected) {
+                accentColor.copy(alpha = 0.16f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = option.icon,
                     contentDescription = null,
-                    tint = if (isSelected) Color(0xFF1976D2) else Color(0xFF607D8B),
+                    tint = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -249,19 +268,27 @@ fun DownloadOptionItem(
                 text = option.title,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
-                color = if (isSelected) Color(0xFF1565C0) else Color.Unspecified
+                color = if (isSelected) selectedTitleColor else MaterialTheme.colorScheme.onSurface
             )
-            Text(option.description, fontSize = 12.sp, color = Color.Gray)
+            Text(
+                text = option.description,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
-        Text(option.size, fontSize = 12.sp, color = Color.Gray)
+        Text(
+            text = option.size,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         if (isSelected) {
             Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.Default.CheckCircle,
                 contentDescription = "Seleccionado",
-                tint = Color(0xFF2196F3),
+                tint = accentColor,
                 modifier = Modifier.size(20.dp)
             )
         }

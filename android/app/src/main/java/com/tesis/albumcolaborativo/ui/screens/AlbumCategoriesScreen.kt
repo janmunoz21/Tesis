@@ -8,13 +8,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.tesis.albumcolaborativo.data.local.TokenManager
 import com.tesis.albumcolaborativo.ui.viewmodel.AlbumViewModel
 import com.tesis.albumcolaborativo.ui.viewmodels.AlbumCategoriesViewModel
 import com.tesis.albumcolaborativo.ui.viewmodels.CategoryGroup
@@ -69,10 +68,23 @@ fun AlbumCategoriesScreen(
     var correoInvitado by remember { mutableStateOf("") }
 
     val context = LocalContext.current
+    val tokenManager = remember { TokenManager(context) }
+    val currentUserEmail = remember { tokenManager.obtenerEmailUsuario() }
+
     val albumDetalle by albumViewModel.albumDetalle.collectAsState()
     val categoriesState by categoriesViewModel.uiState.collectAsState()
 
-    // Categoria seleccionada en los Chips ("TODOS" por defecto)
+    // Determinar si es creador
+    val isCreator = remember(albumDetalle) {
+        albumDetalle?.miRol.equals("CREADOR", ignoreCase = true)
+    }
+
+    // Colores adaptables
+    val isDark = isSystemInDarkTheme()
+    val brandBlue = Color(0xFF0288D1)
+    val accentBlue = Color(0xFF2196F3)
+    val accentBlueText = if (isDark) Color(0xFF90CAF9) else Color(0xFF1565C0)
+
     var selectedCategoryFilter by remember { mutableStateOf("TODOS") }
 
     LaunchedEffect(albumId) {
@@ -101,18 +113,30 @@ fun AlbumCategoriesScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver",
+                            tint = Color.White
+                        )
                     }
                 },
                 actions = {
                     IconButton(onClick = onNavigateToDownload) {
-                        Icon(Icons.Default.Download, contentDescription = "Descargar", tint = Color.White)
+                        Icon(
+                            Icons.Default.Download,
+                            contentDescription = "Descargar",
+                            tint = Color.White
+                        )
                     }
-                    val detalle = albumDetalle
-                    if (detalle != null) {
-                        val isCreator = detalle.miRol.equals("CREADOR", ignoreCase = true)
+
+                    // Siempre visible tanto para Creador como para Invitado/Participante
+                    Box {
                         IconButton(onClick = { showMenu = !showMenu }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Opciones", tint = Color.White)
+                            Icon(
+                                Icons.Default.MoreVert,
+                                contentDescription = "Opciones",
+                                tint = Color.White
+                            )
                         }
 
                         DropdownMenu(
@@ -122,26 +146,42 @@ fun AlbumCategoriesScreen(
                             if (isCreator) {
                                 DropdownMenuItem(
                                     text = { Text("Editar álbum") },
-                                    onClick = { showMenu = false; showEditDialog = true }
+                                    onClick = {
+                                        showMenu = false
+                                        nuevoNombre = albumDetalle?.nombre.orEmpty()
+                                        nuevaDescripcion = albumDetalle?.descripcion.orEmpty()
+                                        showEditDialog = true
+                                    }
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Gestionar participantes") },
                                     onClick = { showMenu = false; showMembersDialog = true }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Eliminar álbum", color = MaterialTheme.colorScheme.error) },
+                                    text = {
+                                        Text(
+                                            "Eliminar álbum",
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
                                     onClick = { showMenu = false; showDeleteDialog = true }
                                 )
                             } else {
+                                // El participante/invitado SOLO ve la opción de salir
                                 DropdownMenuItem(
-                                    text = { Text("Salir del álbum", color = MaterialTheme.colorScheme.error) },
+                                    text = {
+                                        Text(
+                                            "Salir del álbum",
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    },
                                     onClick = { showMenu = false; showLeaveDialog = true }
                                 )
                             }
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF0288D1))
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = brandBlue)
             )
         }
     ) { paddingValues ->
@@ -149,12 +189,12 @@ fun AlbumCategoriesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(Color.White)
+                .background(MaterialTheme.colorScheme.background)
         ) {
             if (categoriesState.isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
-                    color = Color(0xFF0288D1)
+                    color = brandBlue
                 )
             } else {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -165,8 +205,8 @@ fun AlbumCategoriesScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF5F9FF),
-                            border = BorderStroke(1.dp, Color(0xFF0288D1).copy(alpha = 0.25f))
+                            color = brandBlue.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, brandBlue.copy(alpha = 0.35f))
                         ) {
                             Row(
                                 modifier = Modifier
@@ -179,7 +219,7 @@ fun AlbumCategoriesScreen(
                                     Text(
                                         text = "Código de invitación",
                                         fontSize = 11.sp,
-                                        color = Color(0xFF546E7A),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -188,21 +228,31 @@ fun AlbumCategoriesScreen(
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace,
-                                        color = Color(0xFF01579B),
+                                        color = accentBlueText,
                                         letterSpacing = 1.sp
                                     )
                                 }
                                 IconButton(
                                     onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Código de invitación", tokenInvitacion))
-                                        Toast.makeText(context, "Código copiado: $tokenInvitacion", Toast.LENGTH_SHORT).show()
+                                        val clipboard =
+                                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(
+                                            ClipData.newPlainText(
+                                                "Código de invitación",
+                                                tokenInvitacion
+                                            )
+                                        )
+                                        Toast.makeText(
+                                            context,
+                                            "Código copiado: $tokenInvitacion",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.ContentCopy,
                                         contentDescription = "Copiar código de invitación",
-                                        tint = Color(0xFF0288D1)
+                                        tint = accentBlueText
                                     )
                                 }
                             }
@@ -223,12 +273,13 @@ fun AlbumCategoriesScreen(
                             Text(
                                 "Aún no hay fotos clasificadas.",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onBackground
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 "Sube fotos para agruparlas automáticamente por IA.",
-                                color = Color.Gray,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 13.sp
                             )
                         }
@@ -238,180 +289,170 @@ fun AlbumCategoriesScreen(
                                 .fillMaxWidth()
                                 .weight(1f)
                         ) {
-
-                    // ==========================================
-                    // CARD DESPLEGABLE DE MÉTRICAS P2P DEL ÁLBUM
-                    // ==========================================
-                    categoriesState.metrics?.let { metrics ->
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .clickable { showMetricsPanel = !showMetricsPanel },
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFE3F2FD).copy(alpha = 0.5f),
-                            border = BorderStroke(1.dp, Color(0xFF2196F3).copy(alpha = 0.3f))
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            // ==========================================
+                            // CARD DESPLEGABLE DE MÉTRICAS P2P DEL ÁLBUM
+                            // ==========================================
+                            categoriesState.metrics?.let { metrics ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .clickable { showMetricsPanel = !showMetricsPanel },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = accentBlue.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, accentBlue.copy(alpha = 0.35f))
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("⚡", fontSize = 16.sp)
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            "Métricas de Rendimiento del Álbum",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = Color(0xFF1565C0)
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = if (showMetricsPanel) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = Color(0xFF1565C0)
-                                    )
-                                }
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text("⚡", fontSize = 16.sp)
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    "Métricas de Rendimiento del Álbum",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = accentBlueText
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = if (showMetricsPanel) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                tint = accentBlueText
+                                            )
+                                        }
 
-                                if (showMetricsPanel) {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    HorizontalDivider(color = Color(0xFF2196F3).copy(alpha = 0.2f))
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                        if (showMetricsPanel) {
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            HorizontalDivider(color = accentBlue.copy(alpha = 0.25f))
+                                            Spacer(modifier = Modifier.height(10.dp))
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("Modo de ejecución:", fontSize = 12.sp, color = Color.DarkGray)
-                                        Text(
-                                            if (metrics.executionMode == "LOCAL") "Local (1 Dispositivo)" else "P2P Distribuido (${metrics.deviceCount} Dispositivos)",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1565C0)
-                                        )
-                                    }
+                                            AlbumMetricRow(
+                                                label = "Modo de ejecución:",
+                                                value = if (metrics.executionMode == "LOCAL")
+                                                    "Local (1 Dispositivo)"
+                                                else
+                                                    "P2P Distribuido (${metrics.deviceCount} Dispositivos)",
+                                                valueColor = accentBlueText
+                                            )
 
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                            Spacer(modifier = Modifier.height(6.dp))
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("Tiempo promedio / foto:", fontSize = 12.sp, color = Color.DarkGray)
-                                        Text("${metrics.avgInferenceMs} ms / foto", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1565C0))
-                                    }
+                                            AlbumMetricRow(
+                                                label = "Tiempo promedio / foto:",
+                                                value = "${metrics.avgInferenceMs} ms / foto",
+                                                valueColor = accentBlueText
+                                            )
 
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                            Spacer(modifier = Modifier.height(6.dp))
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("Recursos de hardware usados:", fontSize = 12.sp, color = Color.DarkGray)
-                                        Text(
-                                            "RAM: ${metrics.ramUsedMb} MB · CPU: ~${metrics.cpuLoadPercent}% (${metrics.cpuCores} núcleos)",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1565C0)
-                                        )
-                                    }
+                                            AlbumMetricRow(
+                                                label = "Recursos de hardware usados:",
+                                                value = "RAM: ${metrics.ramUsedMb} MB · CPU: ~${metrics.cpuLoadPercent}% (${metrics.cpuCores} núcleos)",
+                                                valueColor = accentBlueText
+                                            )
 
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                            Spacer(modifier = Modifier.height(6.dp))
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text("Tiempo total de procesamiento:", fontSize = 12.sp, color = Color.DarkGray)
-                                        Text(
-                                            String.format(java.util.Locale.getDefault(), "%.2f segundos", maxOf(0.1f, metrics.totalDurationMs / 1000.0f)),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1565C0)
-                                        )
+                                            AlbumMetricRow(
+                                                label = "Tiempo total de procesamiento:",
+                                                value = String.format(
+                                                    java.util.Locale.getDefault(),
+                                                    "%.2f segundos",
+                                                    maxOf(0.1f, metrics.totalDurationMs / 1000.0f)
+                                                ),
+                                                valueColor = accentBlueText
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    // ==========================================
-                    // BARRA HORIZONTAL DE CHIPS DE FILTRO
-                    // ==========================================
-                    val allCategories = listOf("TODOS") + categoriesState.categories.map { it.categoryName }
+                            // ==========================================
+                            // BARRA HORIZONTAL DE CHIPS DE FILTRO
+                            // ==========================================
+                            val allCategories =
+                                listOf("TODOS") + categoriesState.categories.map { it.categoryName }
 
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp, horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(allCategories) { categoryName ->
-                            val isSelected = selectedCategoryFilter == categoryName
-
-                            Surface(
+                            LazyRow(
                                 modifier = Modifier
-                                    .clip(CircleShape)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSelected) Color.Transparent else Color.LightGray,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { selectedCategoryFilter = categoryName },
-                                color = if (isSelected) Color(0xFFE3F2FD) else Color.White,
-                                shape = CircleShape
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp, horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (categoryName == "TODOS") "Todos" else categoryName,
-                                        color = if (isSelected) Color(0xFF1976D2) else Color.DarkGray,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 14.sp
+                                items(allCategories) { categoryName ->
+                                    val isSelected = selectedCategoryFilter == categoryName
+
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (isSelected) accentBlue.copy(alpha = 0.5f)
+                                                else MaterialTheme.colorScheme.outlineVariant,
+                                                shape = CircleShape
+                                            )
+                                            .clickable { selectedCategoryFilter = categoryName },
+                                        color = if (isSelected) accentBlue.copy(alpha = 0.16f)
+                                        else MaterialTheme.colorScheme.surfaceContainerLow,
+                                        shape = CircleShape
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(
+                                                horizontal = 16.dp,
+                                                vertical = 8.dp
+                                            ),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (categoryName == "TODOS") "Todos" else categoryName,
+                                                color = if (isSelected) accentBlueText
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = 14.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ==========================================
+                            // SECCIONES VERTICALES DE FOTOS
+                            // ==========================================
+                            val filteredGroups = if (selectedCategoryFilter == "TODOS") {
+                                categoriesState.categories
+                            } else {
+                                categoriesState.categories.filter { it.categoryName == selectedCategoryFilter }
+                            }
+
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(20.dp)
+                            ) {
+                                items(filteredGroups) { group ->
+                                    CategorySection(
+                                        group = group,
+                                        onPhotoClick = onNavigateToPhotoDetail
                                     )
+                                }
+                                item {
+                                    Spacer(modifier = Modifier.height(16.dp))
                                 }
                             }
                         }
-                    }
-
-                    // ==========================================
-                    // SECCIONES VERTICALES DE FOTOS
-                    // ==========================================
-                    val filteredGroups = if (selectedCategoryFilter == "TODOS") {
-                        categoriesState.categories
-                    } else {
-                        categoriesState.categories.filter { it.categoryName == selectedCategoryFilter }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp)
-                    ) {
-                        items(filteredGroups) { group ->
-                            CategorySection(
-                                group = group,
-                                onPhotoClick = onNavigateToPhotoDetail
-                            )
-                        }
-                        item {
-                            Spacer(modifier = Modifier.height(16.dp))
-                        }
-                    }
-                }
                     }
                 }
             }
         }
     }
 
-    // --- DIÁLOGOS DE CONTROL (EDITAR, INVITAR, ETC) ---
-    if (showInviteDialog) {
+    // --- DIÁLOGOS DE CONTROL ---
+    if (showInviteDialog && isCreator) {
         var isSending by remember { mutableStateOf(false) }
         var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -430,7 +471,11 @@ fun AlbumCategoriesScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     if (errorMessage != null) {
-                        Text(errorMessage!!, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        Text(
+                            errorMessage!!,
+                            color = MaterialTheme.colorScheme.error,
+                            fontSize = 12.sp
+                        )
                     }
                 }
             },
@@ -438,18 +483,27 @@ fun AlbumCategoriesScreen(
                 Button(
                     onClick = {
                         isSending = true
-                        albumViewModel.invitarParticipante(albumId, correoInvitado.trim()) { exito, msg ->
+                        albumViewModel.invitarParticipante(
+                            albumId,
+                            correoInvitado.trim()
+                        ) { exito, msg ->
                             isSending = false
-                            if (exito) { showInviteDialog = false; correoInvitado = "" } else { errorMessage = msg }
+                            if (exito) {
+                                showInviteDialog = false; correoInvitado = ""
+                            } else {
+                                errorMessage = msg
+                            }
                         }
                     }
                 ) { Text("Enviar") }
             },
-            dismissButton = { TextButton(onClick = { showInviteDialog = false }) { Text("Cancelar") } }
+            dismissButton = {
+                TextButton(onClick = { showInviteDialog = false }) { Text("Cancelar") }
+            }
         )
     }
 
-    if (showMembersDialog) {
+    if (showMembersDialog && isCreator) {
         AlertDialog(
             onDismissRequest = { showMembersDialog = false },
             title = { Text("Participantes") },
@@ -458,24 +512,38 @@ fun AlbumCategoriesScreen(
                 if (participantes.isEmpty()) {
                     Text("No hay otros participantes.")
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                    ) {
                         items(participantes) { p ->
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column {
                                     Text(p.nombre, fontWeight = FontWeight.Bold)
-                                    Text(if (p.rol == "CREADOR") "Creador" else "Participante", fontSize = 12.sp, color = Color.Gray)
+                                    Text(
+                                        text = if (p.rol.equals("CREADOR", ignoreCase = true)) "Creador" else "Participante",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                                if (p.rol != "CREADOR") {
+                                if (!p.rol.equals("CREADOR", ignoreCase = true)) {
                                     IconButton(onClick = {
                                         albumViewModel.removerParticipante(albumId, p.usuarioId) {
                                             albumViewModel.cargarDetalleAlbum(albumId)
                                         }
                                     }) {
-                                        Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
                                     }
                                 }
                             }
@@ -484,11 +552,13 @@ fun AlbumCategoriesScreen(
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { showMembersDialog = false }) { Text("Cerrar") } }
+            dismissButton = {
+                TextButton(onClick = { showMembersDialog = false }) { Text("Cerrar") }
+            }
         )
     }
 
-    if (showEditDialog) {
+    if (showEditDialog && isCreator) {
         AlertDialog(
             onDismissRequest = { showEditDialog = false },
             title = { Text("Editar Álbum") },
@@ -517,11 +587,13 @@ fun AlbumCategoriesScreen(
                     }
                 }) { Text("Guardar") }
             },
-            dismissButton = { TextButton(onClick = { showEditDialog = false }) { Text("Cancelar") } }
+            dismissButton = {
+                TextButton(onClick = { showEditDialog = false }) { Text("Cancelar") }
+            }
         )
     }
 
-    if (showLeaveDialog) {
+    if (showLeaveDialog && !isCreator) {
         AlertDialog(
             onDismissRequest = { showLeaveDialog = false },
             title = { Text("¿Salir de este álbum?") },
@@ -529,16 +601,20 @@ fun AlbumCategoriesScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        albumViewModel.salirDeAlbum(albumId) { showLeaveDialog = false; onNavigateHome() }
+                        albumViewModel.salirDeAlbum(albumId) {
+                            showLeaveDialog = false; onNavigateHome()
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) { Text("Salir", color = Color.White) }
             },
-            dismissButton = { TextButton(onClick = { showLeaveDialog = false }) { Text("Cancelar") } }
+            dismissButton = {
+                TextButton(onClick = { showLeaveDialog = false }) { Text("Cancelar") }
+            }
         )
     }
 
-    if (showDeleteDialog) {
+    if (showDeleteDialog && isCreator) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("¿Eliminar este álbum?") },
@@ -546,12 +622,43 @@ fun AlbumCategoriesScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        albumViewModel.eliminarAlbum(albumId) { showDeleteDialog = false; onNavigateHome() }
+                        albumViewModel.eliminarAlbum(albumId) {
+                            showDeleteDialog = false; onNavigateHome()
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) { Text("Eliminar", color = Color.White) }
             },
-            dismissButton = { TextButton(onClick = { showDeleteDialog = false }) { Text("Cancelar") } }
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancelar") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun AlbumMetricRow(
+    label: String,
+    value: String,
+    valueColor: Color
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = value,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = valueColor
         )
     }
 }
@@ -576,57 +683,35 @@ fun CategorySection(
                 text = group.categoryName,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
-                color = Color(0xFF212121)
-            )
-            Text(
-                text = "${group.photos.size} fotos",
-                fontSize = 13.sp,
-                color = Color.Gray
+                color = MaterialTheme.colorScheme.onBackground
             )
         }
 
-        // Grilla de 3 columnas para cada sección
-        val rowCount = (group.photos.size + 2) / 3
-        val gridHeight = (rowCount * 110).dp
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(gridHeight),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            userScrollEnabled = false // El scroll principal lo hace LazyColumn
-        ) {
-            items(group.photos) { photo ->
-                Box(
-                    modifier = Modifier
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFF0F4F8))
-                        .clickable { onPhotoClick(photo.taskId) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            group.photos.chunked(3).forEach { rowPhotos ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AsyncImage(
-                        model = photo.imagePath,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth(),
-                        color = Color.Black.copy(alpha = 0.5f)
-                    ) {
-                        Text(
-                            text = "${(photo.predictedScore * 100).toInt()}%",
-                            color = Color.White,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(vertical = 2.dp),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1
-                        )
+                    rowPhotos.forEach { photo ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .clickable { onPhotoClick(photo.taskId) }
+                        ) {
+                            AsyncImage(
+                                model = photo.imagePath,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    repeat(3 - rowPhotos.size) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }

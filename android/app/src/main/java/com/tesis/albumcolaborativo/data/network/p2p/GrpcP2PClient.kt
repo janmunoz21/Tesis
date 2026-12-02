@@ -310,6 +310,8 @@ class GrpcP2PClient {
                     predictedClassIndex = res.predictedClassIndex,
                     predictedScore = res.predictedScore,
                     inferenceTimeMs = res.inferenceTimeMs,
+                    tensorPreparationTimeMs = res.tensorPreparationTimeMs,
+                    totalProcessingTimeMs = res.totalProcessingTimeMs,
                     imageBytesBase64 = imgBytesBase64,
                     fileName = originalFileName
                 )

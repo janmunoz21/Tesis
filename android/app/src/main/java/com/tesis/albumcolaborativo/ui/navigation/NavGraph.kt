@@ -23,7 +23,6 @@ import com.tesis.albumcolaborativo.ui.screens.*
 import com.tesis.albumcolaborativo.ui.viewmodel.AuthViewModel
 import java.util.UUID
 
-// 1. Definición de Pantallas y Rutas
 sealed class Screen(val route: String) {
     object Welcome : Screen("welcome")
     object Login : Screen("login")
@@ -58,7 +57,6 @@ sealed class Screen(val route: String) {
     object ResetPassword : Screen("reset_password?token={token}")
 }
 
-// 2. Estructura de argumentos compartidos para el flujo del Álbum
 data class AlbumArgs(val id: String, val name: String, val photoCount: Int = 0)
 
 sealed class AlbumFlowScreen(private val base: String) :
@@ -86,7 +84,7 @@ private fun NavBackStackEntry.albumArgs(): AlbumArgs {
     )
 }
 
-// 3. Grafo Principal de Navegación
+// Grafo Principal de Navegación
 @Composable
 fun AppNavGraph(
     navController: NavHostController,

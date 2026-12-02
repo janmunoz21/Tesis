@@ -127,11 +127,11 @@ class ProcessingPhotosViewModel(
             while (true) {
                 delay(1000)
                 try {
-                    // 1. Consultar resultados en Room DB local de la app
+                    // Consultar resultados en Room DB local de la app
                     val localResults = database.classificationResultDao().getResultsForAlbum(cleanAlbumId)
                     val localCount = localResults.size
 
-                    // 2. Consultar resultados consolidados en backend PostgreSQL (solo los ya clasificados)
+                    // Consultar resultados consolidados en backend PostgreSQL (solo los ya clasificados)
                     var backendCount = 0
                     when (val backendRes = albumRepository.obtenerMetadatosAlbum(cleanAlbumId)) {
                         is NetworkResult.Success -> {

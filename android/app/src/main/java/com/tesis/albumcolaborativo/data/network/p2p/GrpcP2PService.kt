@@ -201,9 +201,9 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                                     predictedScore = remoteRes.predictedScore,
                                     topPredictionsJson = remoteRes.topPredictionsJson,
                                     preprocessingTimeMs = 0L,
-                                    tensorPreparationTimeMs = 0L,
+                                    tensorPreparationTimeMs = remoteRes.tensorPreparationTimeMs,
                                     inferenceTimeMs = remoteRes.inferenceTimeMs,
-                                    totalProcessingTimeMs = remoteRes.inferenceTimeMs,
+                                    totalProcessingTimeMs = remoteRes.totalProcessingTimeMs.takeIf { it > 0 } ?: remoteRes.inferenceTimeMs,
                                     deviceId = "CREATOR_P2P"
                                 )
                                 resultDao.insert(entity)
@@ -351,9 +351,8 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                     }
 
                     if (imageFile != null && imageFile.exists()) {
-                        val startTime = System.currentTimeMillis()
-                        val top5 = classifier.classify(imageFile)
-                        val duration = System.currentTimeMillis() - startTime
+                        val metrics = classifier.classifyWithMetrics(imageFile)
+                        val top5 = metrics.topPredictions
 
                         val (bestIndex, bestScore) = top5.firstOrNull() ?: Pair(0, 0f)
 
@@ -370,9 +369,9 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                             predictedScore = bestScore,
                             topPredictionsJson = jsonPredictions,
                             preprocessingTimeMs = 0L,
-                            tensorPreparationTimeMs = 0L,
-                            inferenceTimeMs = duration,
-                            totalProcessingTimeMs = duration,
+                            tensorPreparationTimeMs = metrics.tensorPreparationTimeMs,
+                            inferenceTimeMs = metrics.inferenceTimeMs,
+                            totalProcessingTimeMs = metrics.totalClassificationTimeMs,
                             deviceId = "P2P_NODE",
                             completedAt = System.currentTimeMillis()
                         )
@@ -389,10 +388,8 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                         database.taskQueueDao().insert(taskQueueEntity)
 
                         val imgBytesBase64 = try {
-                            if (imageFile != null && imageFile.exists()) {
-                                val b = imageFile.readBytes()
-                                android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
-                            } else null
+                            val b = imageFile.readBytes()
+                            android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
                         } catch (_: Exception) { null }
 
                         completedResults.add(
@@ -401,7 +398,9 @@ class GrpcP2PService(private val context: Context, private val port: Int = 50051
                                 topPredictionsJson = jsonPredictions,
                                 predictedClassIndex = bestIndex,
                                 predictedScore = bestScore,
-                                inferenceTimeMs = duration,
+                                inferenceTimeMs = metrics.inferenceTimeMs,
+                                tensorPreparationTimeMs = metrics.tensorPreparationTimeMs,
+                                totalProcessingTimeMs = metrics.totalClassificationTimeMs,
                                 imageBytesBase64 = imgBytesBase64,
                                 fileName = imageFile.name
                             )
